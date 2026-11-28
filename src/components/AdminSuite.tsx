@@ -28,6 +28,7 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { apiFetch, createRealtimeSocket, enableLockScreenPush } from '../services/api';
 import { gamePosterUrl } from '../utils/gamePosterUrl';
+import { prepareGamePosterDataUrl } from '../utils/prepareGamePosterDataUrl';
 
 interface AdminSuiteProps {
   darkMode: boolean;
@@ -396,18 +397,12 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
     }
     setPosterUploading(true);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () =>
-          typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Read failed'));
-        reader.onerror = () => reject(new Error('Could not read image.'));
-        reader.readAsDataURL(file);
-      });
+      const dataUrl = await prepareGamePosterDataUrl(file);
       const saved = await apiFetch<any>(
-        `/api/admin/games/${slug}`,
+        `/api/admin/games/${slug}/poster`,
         {
-          method: 'PUT',
-          body: JSON.stringify({ ...editingGame, slug, posterDataUrl: dataUrl }),
+          method: 'POST',
+          body: JSON.stringify({ dataUrl }),
         },
         token
       );

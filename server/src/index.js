@@ -367,7 +367,7 @@ app.post(
   }
 );
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '12mb' }));
 
 // =========================================================
 // AUTH MIDDLEWARE
