@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { apiFetch, createRealtimeSocket, enableLockScreenPush } from '../services/api';
+import { gamePosterUrl } from '../utils/gamePosterUrl';
 
 interface AdminSuiteProps {
   darkMode: boolean;
@@ -74,6 +75,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
   const adminFileRef = useRef<HTMLInputElement | null>(null);
   const gamePosterInputRef = useRef<HTMLInputElement | null>(null);
   const [posterUploading, setPosterUploading] = useState(false);
+  const [posterPreviewBust, setPosterPreviewBust] = useState(() => Date.now());
 
   const playChime = () => {
     try {
@@ -412,6 +414,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
       const nextUrl = saved?.imageUrl || '';
       setEditingGame((prev: any) => (prev ? { ...prev, slug, imageUrl: nextUrl } : prev));
       setGames((prev) => prev.map((g) => (g.slug === slug ? { ...g, imageUrl: nextUrl } : g)));
+      setPosterPreviewBust(Date.now());
       setSaveBanner(`Poster updated for ${editingGame.name}.`);
       setTimeout(() => setSaveBanner(''), 3500);
     } catch (err: any) {
@@ -1710,7 +1713,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                       }}
                     >
                       <img
-                        src={g.imageUrl}
+                        src={gamePosterUrl(g.imageUrl, posterPreviewBust)}
                         alt={`${g.name} poster`}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />
@@ -1759,7 +1762,10 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                       type="button"
                       className="btn-secondary"
                       style={{ flex: 1, padding: '10px 10px', fontSize: '0.8rem' }}
-                      onClick={() => setEditingGame(JSON.parse(JSON.stringify(g)))}
+                      onClick={() => {
+                        setPosterPreviewBust(Date.now());
+                        setEditingGame(JSON.parse(JSON.stringify(g)));
+                      }}
                     >
                       <Plug size={14} />
                       <span>Configure</span>
@@ -1825,7 +1831,8 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                   <label className="field-label">Lobby poster (Games page card)</label>
                   {editingGame.imageUrl ? (
                     <img
-                      src={editingGame.imageUrl}
+                      key={posterPreviewBust}
+                      src={gamePosterUrl(editingGame.imageUrl, posterPreviewBust)}
                       alt="Poster preview"
                       style={{
                         width: '100%',

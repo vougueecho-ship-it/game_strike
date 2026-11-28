@@ -24,6 +24,7 @@ import { BrandLogo } from './BrandLogo';
 import { AppDownloadModal } from './AppDownloadModal';
 import { AuthSuite } from './AuthSuite';
 import { paymentMethodName } from '../data/catalog';
+import { gamePosterUrl } from '../utils/gamePosterUrl';
 import { GameItem, PaymentGateway, PlatformSettings, UserProfile } from '../types';
 
 interface GamesLandingPageProps {
@@ -541,12 +542,13 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
             <div className="nx-games-grid">
               {filteredGames.map((game) => {
                 const coverImg = game.imageUrl || '';
+                const coverSrc = coverImg ? gamePosterUrl(coverImg, game.id) : '';
 
                 return (
                   <article key={game.id} className="nx-game-card">
                     <div className="nx-game-media">
-                      {coverImg ? (
-                        <img src={coverImg} alt={game.name} />
+                      {coverSrc ? (
+                        <img src={coverSrc} alt={game.name} />
                       ) : (
                         <div className="nx-game-fallback">{game.initials}</div>
                       )}
