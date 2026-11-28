@@ -2295,8 +2295,16 @@ function saveGamePosterFromDataUrl(slug, raw) {
   const fileName = `${cleanSlug}-poster.${ext}`;
   const filePath = path.join(resolvePublicGamesDir(), fileName);
   fs.writeFileSync(filePath, buf);
-  return `/games/${fileName}`;
+  return `/api/static/games/${fileName}`;
 }
+
+app.use(
+  '/api/static/games',
+  express.static(resolvePublicGamesDir(), {
+    maxAge: process.env.NODE_ENV === 'production' ? '7d' : 0,
+    etag: true,
+  })
+);
 
 app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
   try {

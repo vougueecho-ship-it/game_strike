@@ -1819,7 +1819,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     style={{ opacity: 0.85 }}
                   />
                   <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '4px 0 0' }}>
-                    Upload saves as /games/{gameSlugFromDraft(editingGame)}-poster.jpg
+                    Use &quot;Upload poster image&quot; — do not type a path unless the file is already on the server.
                   </p>
                 </div>
                 <div className="field-group">
@@ -1829,6 +1829,12 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                       key={posterPreviewBust}
                       src={gamePosterUrl(editingGame.imageUrl, posterPreviewBust)}
                       alt="Poster preview"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.display = 'none';
+                      }}
+                      onLoad={(e) => {
+                        (e.target as HTMLImageElement).style.display = 'block';
+                      }}
                       style={{
                         width: '100%',
                         maxHeight: 220,
@@ -1838,14 +1844,23 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                         border: '1px solid var(--border-subtle)',
                       }}
                     />
-                  ) : (
+                  ) : null}
+                  {editingGame.imageUrl ? (
+                    <p
+                      style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '0 0 8px' }}
+                      title={editingGame.imageUrl}
+                    >
+                      If preview is blank, upload a file — typing a path alone does not create the image.
+                    </p>
+                  ) : null}
+                  {!editingGame.imageUrl ? (
                     <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 8px' }}>
                       No poster yet — upload below or paste a URL.
                     </p>
                   )}
                   <input
                     className="field-input mono"
-                    placeholder="/games/juwa-2-0-poster.jpg"
+                    placeholder="Set automatically after upload"
                     value={editingGame.imageUrl || ''}
                     onChange={(e) => setEditingGame({ ...editingGame, imageUrl: e.target.value })}
                   />

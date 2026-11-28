@@ -2,7 +2,7 @@ import { io, Socket } from 'socket.io-client';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 
-function resolveApiBase(): string {
+export function resolveApiBase(): string {
   const fromEnv = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_URL;
   if (fromEnv) return fromEnv;
   if (Capacitor.isNativePlatform()) return 'https://gamestrike.io';
