@@ -23,7 +23,7 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { AppDownloadModal } from './AppDownloadModal';
 import { AuthSuite } from './AuthSuite';
-import { paymentMethodName } from '../data/catalog';
+import { AUTO_CHECKOUT_GATEWAY_IDS, paymentMethodName } from '../data/catalog';
 import { gamePosterUrl } from '../utils/gamePosterUrl';
 import { GameItem, PaymentGateway, PlatformSettings, UserProfile } from '../types';
 
@@ -132,7 +132,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
     games.length > 0 ? games[0].name : ''
   );
   const [amount, setAmount] = useState<number>(20);
-  const [gatewayId, setGatewayId] = useState(gateways[0]?.id || 'cashtap');
+  const [gatewayId, setGatewayId] = useState(gateways[0]?.id || 'taptapup');
   const [gameUser, setGameUser] = useState('');
   const [payoutTag, setPayoutTag] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -230,7 +230,8 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
     try {
       if (walletTab === 'deposit') {
         const manual =
-          activeGateway && !['cashtap', 'cashapp', 'coinbase', 'wallet'].includes(activeGateway.id);
+          activeGateway &&
+          !AUTO_CHECKOUT_GATEWAY_IDS.includes(activeGateway.id as (typeof AUTO_CHECKOUT_GATEWAY_IDS)[number]);
         if (manual && (!receiptUrl || !senderTag.trim())) {
           setErrorMsg('Add your payment tag and the receipt screenshot.');
           setSubmitting(false);
@@ -239,8 +240,8 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
         const res = await onSubmitDepositFromPage({
           game: selectedGame || games[0]?.name || '',
           amount: Math.max(0.5, amount),
-          method: activeGateway?.id || 'cashtap',
-          handle: activeGateway?.handle || 'pay.cashtap.cash',
+          method: activeGateway?.id || 'taptapup',
+          handle: activeGateway?.handle || 'TapTapUp Hosted Checkout',
           receiptScreenshotUrl: receiptUrl || undefined,
           senderTag: senderTag.trim(),
         });
@@ -248,7 +249,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
           setErrorMsg(res.error);
         } else if (res && res.checkoutUrl) {
           setCheckoutUrl(res.checkoutUrl);
-          setToastMsg(`CashTap Checkout ready for $${amount}!`);
+          setToastMsg(`TapTapUp checkout ready for $${amount}!`);
         } else {
           setToastMsg(`Deposit request for $${amount} sent to Chat Support!`);
         }
@@ -368,7 +369,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
           </h1>
 
           <p className="nx-hero-sub">
-            Instant Game IDs, automated CashTap Checkout (CashApp Pay, Card, Apple Pay &amp; USDC), and 24/7 live VIP concierge in one unified platform.
+            Instant Game IDs, TapTapUp checkout (Cash App, Card/Apple Pay, Chime, PayPal, BTC), and 24/7 live VIP concierge in one unified platform.
           </p>
 
           <div className="nx-hero-cta-group">
@@ -621,7 +622,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
                   LIVE
                 </span>
               </div>
-              <p>Real-time CashTap &amp; verified payout stream across GameStrike.io</p>
+              <p>Real-time TapTapUp checkout &amp; verified payout stream across GameStrike.io</p>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -860,7 +861,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
                     GameStrike Cashier
                   </div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    Automated CashTap Checkout &amp; Instant Payouts
+                    TapTapUp Checkout &amp; Instant Payouts
                   </div>
                 </div>
               </div>
@@ -896,10 +897,10 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
               <div style={{ textAlign: 'center', padding: '14px 4px', display: 'grid', gap: 12 }}>
                 <CheckCircle2 size={36} color="#22c55e" style={{ margin: '0 auto' }} />
                 <div style={{ fontWeight: 700, fontSize: '1.02rem' }}>
-                  CashTap Checkout Ready!
+                  TapTapUp Checkout Ready!
                 </div>
                 <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                  Complete your ${amount} payment on CashTap — credits auto-confirm to {selectedGame}.
+                  Complete your ${amount} payment on TapTapUp — credits auto-confirm to {selectedGame}.
                 </p>
                 <a
                   href={checkoutUrl}
@@ -908,7 +909,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
                   className="nx-btn-crimson"
                   style={{ width: '100%', padding: '12px 16px' }}
                 >
-                  <span>Pay ${amount} on CashTap</span>
+                  <span>Pay ${amount} on TapTapUp</span>
                   <ExternalLink size={16} />
                 </a>
               </div>
@@ -996,7 +997,11 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
                 </div>
 
                 {/* Manual Gateway Details & Receipt in Modal */}
-                {walletTab === 'deposit' && activeGateway && !['cashtap', 'cashapp', 'coinbase', 'wallet'].includes(activeGateway.id) && (
+                {walletTab === 'deposit' &&
+                  activeGateway &&
+                  !AUTO_CHECKOUT_GATEWAY_IDS.includes(
+                    activeGateway.id as (typeof AUTO_CHECKOUT_GATEWAY_IDS)[number]
+                  ) && (
                   <div style={{ background: 'var(--nx-bg-surface-soft)', border: '1px solid var(--border-subtle)', borderRadius: 10, padding: 12, marginBottom: 14 }}>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
                       Send ${amount} to official {paymentMethodName(activeGateway)} Tag:

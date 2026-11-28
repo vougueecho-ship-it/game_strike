@@ -622,9 +622,9 @@ export const App: React.FC = () => {
 
       return { checkoutUrl: res.session?.url };
     } catch (err: any) {
-      const errText = err.message || 'CashTap Checkout request failed.';
+      const errText = err.message || 'TapTapUp checkout request failed.';
       pushAgentReply(activeThread, {
-        text: `⚠️ CashTap Checkout Error: ${errText}`,
+        text: `⚠️ TapTapUp Checkout Error: ${errText}`,
       });
       return { error: errText };
     }
@@ -663,12 +663,12 @@ export const App: React.FC = () => {
       );
       if (res.session?.status && res.session.status !== 'completed') {
         pushAgentReply(activeThread, {
-          text: `CashTap Session ${res.session.id} status is currently **${res.session.status}**. Complete payment on the CashTap page and it will auto-confirm.`,
+          text: `TapTapUp payment status is **${res.session?.status || 'pending'}**. Complete checkout on the TapTapUp page — it will auto-confirm via webhook or tap Sync.`,
         });
       }
     } catch (err: any) {
       pushAgentReply(activeThread, {
-        text: `Could not sync CashTap status: ${err.message}`,
+        text: `Could not sync TapTapUp status: ${err.message}`,
       });
     }
   };

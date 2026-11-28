@@ -358,7 +358,7 @@ export const AuthSuite: React.FC<AuthSuiteProps> = ({
             Your Direct <span className="gs-gradient-text">Gaming Suite</span> for Instant Play &amp; Payouts.
           </h1>
           <p className="auth-hero-desc">
-            Sign in with Email OTP to open your private GameStrike.io Messenger Desk — get Game IDs, deposit via CashTap or Chime, claim Welcome &amp; Reload bonuses, and cash out 24/7.
+            Sign in with Email OTP to open your private GameStrike.io Messenger Desk — get Game IDs, deposit via TapTapUp or Chime, claim Welcome &amp; Reload bonuses, and cash out 24/7.
           </p>
 
           <div className="auth-feature-list">
@@ -377,7 +377,7 @@ export const AuthSuite: React.FC<AuthSuiteProps> = ({
                 <Zap size={18} />
               </div>
               <div>
-                <strong>Auto CashTap + Manual Chime Gateways</strong>
+                <strong>TapTapUp Checkout + Manual Chime</strong>
                 <span>Auto Welcome &amp; Reload bonus calculation on every deposit</span>
               </div>
             </div>

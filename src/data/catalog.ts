@@ -3,16 +3,19 @@ import { GameItem, PaymentGateway, ThreadId } from '../types';
 // Static games removed — games are loaded dynamically from MongoDB (/api/games)
 export const GAMES_CATALOG: GameItem[] = [];
 
-// Live CashTap Automated Checkout Gateways (https://cashtap.cash/llms.txt)
+/** TapTapUp-hosted checkout slugs (must match server seed gateways). */
+export const AUTO_CHECKOUT_GATEWAY_IDS = ['taptapup', 'cashapp', 'coinbase', 'wallet'] as const;
+
+// TapTapUp automated checkout (https://taptapup.com/developers/docs/)
 export const PAYMENT_GATEWAYS: PaymentGateway[] = [
   {
-    id: 'cashtap',
+    id: 'taptapup',
     name: 'All Methods',
-    handle: 'pay.cashtap.cash',
+    handle: 'TapTapUp Hosted Checkout',
     badge: 'Auto Instant',
     eta: 'Instant Auto',
-    minAmount: 1,
-    maxAmount: 100000,
+    minAmount: 2,
+    maxAmount: 500,
     fee: 'Auto Settlement',
     supportsDeposit: true,
     supportsWithdraw: false,
@@ -24,8 +27,8 @@ export const PAYMENT_GATEWAYS: PaymentGateway[] = [
     handle: 'Instant CashApp Checkout',
     badge: 'Instant',
     eta: 'Instant Auto',
-    minAmount: 1,
-    maxAmount: 16000,
+    minAmount: 2,
+    maxAmount: 500,
     fee: 'Auto Settlement',
     supportsDeposit: true,
     supportsWithdraw: true,
@@ -37,8 +40,8 @@ export const PAYMENT_GATEWAYS: PaymentGateway[] = [
     handle: 'Debit / Bank / Apple Pay',
     badge: 'Card & Apple Pay',
     eta: 'Instant Auto',
-    minAmount: 5,
-    maxAmount: 10000,
+    minAmount: 2,
+    maxAmount: 200,
     fee: 'Auto Settlement',
     supportsDeposit: true,
     supportsWithdraw: false,
@@ -46,12 +49,12 @@ export const PAYMENT_GATEWAYS: PaymentGateway[] = [
   },
   {
     id: 'wallet',
-    name: 'USDC',
-    handle: 'USDC on Base — Any Wallet',
+    name: 'BTC Lightning',
+    handle: 'TapTapUp — BTC Lightning',
     badge: 'High Limit',
     eta: 'Instant Auto',
-    minAmount: 0.5,
-    maxAmount: 100000,
+    minAmount: 5,
+    maxAmount: 500,
     fee: 'Auto Settlement',
     supportsDeposit: true,
     supportsWithdraw: true,
@@ -60,10 +63,10 @@ export const PAYMENT_GATEWAYS: PaymentGateway[] = [
 ];
 
 const KNOWN_METHOD_NAMES: Record<string, string> = {
-  cashtap: 'All Methods',
+  taptapup: 'All Methods',
   cashapp: 'Cash App',
   coinbase: 'Card, Bank or Apple Pay',
-  wallet: 'USDC',
+  wallet: 'BTC Lightning',
   chime: 'Chime',
 };
 
@@ -78,7 +81,7 @@ export function paymentMethodName(gateway?: { id?: string; name?: string } | str
 function stripProviderLabel(raw: string): string {
   const name = raw
     .replace(/\s*[([{][^)\]}]*(?:cash\s*tap|api|manual\s*verify)[^)\]}]*[)\]}]/gi, '')
-    .replace(/\b(via\s+)?cash\s*tap(\s+checkout|\s+api)?\b/gi, '')
+    .replace(/\b(via\s+)?(cash\s*tap|taptapup)(\s+checkout|\s+api)?\b/gi, '')
     .replace(/\b(g\s*)?api\b/gi, '')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,–—-]+|[\s,–—-]+$/g, '')
@@ -91,7 +94,7 @@ export const PROMO_OFFERS = [
     id: 'welcome-100',
     badge: 'NEW PLAYER',
     title: '100% First Deposit Match',
-    description: 'Double your first automated CashTap deposit up to $200.',
+    description: 'Double your first TapTapUp deposit up to $200.',
     code: 'STRIKE100',
   },
   {

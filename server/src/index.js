@@ -26,10 +26,12 @@ import {
   resetGamePassword,
 } from './services/gameApiService.js';
 import {
-  createCashTapSession,
-  retrieveCashTapSession,
-  verifyCashTapSignature,
-} from './services/cashtapService.js';
+  getTapTapUpStatus,
+  initiateTapTapUpPayment,
+  resolveTapTapUpProduct,
+  verifyTapTapUpToken,
+  verifyTapTapUpWebhook,
+} from './services/taptapupService.js';
 import { createWithdrawalPayout } from './services/paymentGatewayService.js';
 import { sendFreeplayTaskEmail, sendOtpEmail, sendSupportReplyEmail } from './services/emailService.js';
 import {
@@ -37,6 +39,8 @@ import {
   freeplayEligibilityError,
 } from './lib/freeplayEligibility.js';
 import { clientMetaDbPatch, normalizeClientMeta } from './lib/clientMeta.js';
+
+const API_GATEWAY_SLUGS = new Set(['taptapup', 'cashapp', 'coinbase', 'wallet', 'paypal', 'btc']);
 
 const PORT = Number(process.env.PORT || 4000);
 const JWT_SECRET = process.env.JWT_SECRET || 'gamestrike_secret_2026';
@@ -228,11 +232,11 @@ async function fulfillFreeplayToGame(ticket, playerRec, settings) {
   });
   return { amount, gameName, gameUser };
 }
-async function fulfillCashTapSession(session, source = 'webhook') {
-  const ticketId = session?.metadata?.ticket_id;
+async function fulfillTapTapUpPayment({ merchantReference, token, status, amount, source = 'webhook' }) {
+  const ticketId = merchantReference || '';
   const ticket =
     (ticketId ? await db.findTicketById(ticketId) : null) ||
-    (session?.id ? await db.findTicketByExternalRef(session.id) : null);
+    (token ? await db.findTicketByExternalRef(token) : null);
 
   if (!ticket) return null;
   if (ticket.status === 'Completed') {
@@ -240,14 +244,15 @@ async function fulfillCashTapSession(session, source = 'webhook') {
     return ticket;
   }
 
-  if (session.status === 'completed') {
-    const received = Number(session.amount_received ?? session.amount ?? ticket.amount);
+  const paymentStatus = String(status || '').toLowerCase();
+  if (paymentStatus === 'completed') {
+    const received = Number(amount ?? ticket.amount);
     const totalToLoad = Number(ticket.totalCredit || received);
 
     const updated = await db.updateTicketStatus(
       ticket.ticketId,
       'Completed',
-      `Auto-paid via CashTap (${session.payment_method || 'checkout'}) • Paid $${received.toFixed(2)} + ${ticket.bonusType || 'Bonus'} $${Number(ticket.bonusAmount || 0).toFixed(2)} = Load $${totalToLoad.toFixed(2)} → ${ticket.game} [${source}]`,
+      `Auto-paid via TapTapUp • Paid $${received.toFixed(2)} + ${ticket.bonusType || 'Bonus'} $${Number(ticket.bonusAmount || 0).toFixed(2)} = Load $${totalToLoad.toFixed(2)} → ${ticket.game} [${source}]`,
       { walletCredited: false }
     );
 
@@ -293,7 +298,7 @@ async function fulfillCashTapSession(session, source = 'webhook') {
     if (player) {
       await sendPushToUser(player, {
         title: `Payment Confirmed ($${received.toFixed(2)}) ⚡`,
-        body: `Your CashTap deposit for ${updated.game || 'GameStrike'} is complete!`,
+        body: `Your TapTapUp deposit for ${updated.game || 'GameStrike'} is complete!`,
         url: '/#/chat',
         tag: updated.ticketId,
       });
@@ -301,11 +306,11 @@ async function fulfillCashTapSession(session, source = 'webhook') {
     return updated;
   }
 
-  if (session.status === 'expired' || session.status === 'failed') {
+  if (paymentStatus === 'expired' || paymentStatus === 'failed') {
     const updated = await db.updateTicketStatus(
       ticket.ticketId,
       'Rejected',
-      `CashTap session ${session.status}`
+      `TapTapUp payment ${paymentStatus}`
     );
     io.to(`user:${updated.userId}`).emit('ticket:updated', updated);
     io.to('admins').emit('ticket:updated', updated);
@@ -316,52 +321,43 @@ async function fulfillCashTapSession(session, source = 'webhook') {
 }
 
 // =========================================================
-// CASHTAP SIGNED WEBHOOK (MUST BE BEFORE express.json())
-// Spec: https://cashtap.cash/llms.txt#webhooks
+// TAPTAPUP SIGNED WEBHOOK (MUST BE BEFORE express.json())
 // =========================================================
 app.post(
-  '/api/webhooks/cashtap',
+  '/api/webhooks/taptapup',
   express.raw({ type: 'application/json' }),
   async (req, res) => {
     try {
-      const secret = process.env.CASHTAP_WEBHOOK_SECRET;
-      const sigHeader = req.get('X-CashTap-Signature');
-
-      if (secret) {
-        const valid = verifyCashTapSignature(req.body, sigHeader, secret, 300);
-        if (!valid) {
-          console.warn('[CashTap Webhook] Invalid signature rejected.');
-          return res.sendStatus(400);
-        }
+      const valid = verifyTapTapUpWebhook(req.body, {
+        'x-timestamp': req.get('X-Timestamp'),
+        'x-signature': req.get('X-Signature'),
+      });
+      if (!valid) {
+        console.warn('[TapTapUp Webhook] Invalid signature rejected.');
+        return res.sendStatus(401);
       }
 
       const event = JSON.parse(req.body.toString('utf8'));
-
-      // Ignore CashTap dashboard test events in production fulfillment
-      if (event.livemode === false || String(event.id || '').startsWith('evt_test_')) {
-        console.log('[CashTap Webhook] Test event received & acknowledged:', event.id);
+      const dedupeKey = `${event.merchant_reference || ''}:${event.order_id || ''}:${event.transaction_id || ''}`;
+      if (dedupeKey && dedupeKey !== '::' && (await db.hasProcessedEvent(dedupeKey))) {
         return res.sendStatus(200);
       }
+      if (dedupeKey && dedupeKey !== '::') await db.markEventProcessed(dedupeKey);
 
-      // Deduplicate by event.id
-      if (event.id && (await db.hasProcessedEvent(event.id))) {
-        return res.sendStatus(200);
-      }
-      if (event.id) await db.markEventProcessed(event.id);
-
-      // Respond 200 fast, then process asynchronously
       res.sendStatus(200);
 
-      const sessionObj = event?.data?.object;
-      if (
-        event.type === 'checkout.session.completed' ||
-        event.type === 'checkout.session.expired' ||
-        event.type === 'checkout.session.failed'
-      ) {
-        await fulfillCashTapSession(sessionObj, 'cashtap-webhook');
+      const eventName = req.get('X-TapTapUp-Event') || event.event || '';
+      if (eventName === 'payment.completed' || String(event.status || '').toLowerCase() === 'completed') {
+        await fulfillTapTapUpPayment({
+          merchantReference: event.merchant_reference,
+          token: null,
+          status: event.status || 'completed',
+          amount: event.amount,
+          source: 'taptapup-webhook',
+        });
       }
     } catch (err) {
-      console.error('[CashTap Webhook] Error:', err.message);
+      console.error('[TapTapUp Webhook] Error:', err.message);
       if (!res.headersSent) res.sendStatus(400);
     }
   }
@@ -491,7 +487,9 @@ app.get('/api/health', (_req, res) => {
     service: 'gamestrike.io-api',
     database: isMongoConnected() ? 'mongodb' : 'local-json-fallback',
     pushEnabled: Boolean(getVapidPublicKey()),
-    cashtapConfigured: Boolean(process.env.CASHTAP_SECRET_KEY),
+    taptapupConfigured: Boolean(
+      process.env.TAPTAPUP_MERCHANT_ID && process.env.TAPTAPUP_SHARED_SECRET
+    ),
     googleOAuth: Boolean(process.env.GOOGLE_CLIENT_ID),
   });
 });
@@ -710,9 +708,9 @@ app.post('/api/auth/register', async (req, res) => {
       threadId: 'concierge',
       sender: 'agent',
       agentName: 'GameStrike Concierge',
-      text: `Welcome to GameStrike.io, ${user.name}! ⚡\n\nEverything here is automated 24/7 — Instant CashTap Deposits (CashApp Pay, Card/Apple Pay, Wallet USDC), Fast Cashouts, and Game IDs.\n\nTap any option below or type your message:`,
+      text: `Welcome to GameStrike.io, ${user.name}! ⚡\n\nEverything here is automated 24/7 — TapTapUp checkout (Cash App, Card/Apple Pay, Chime, PayPal, BTC), fast cashouts, and Game IDs.\n\nTap any option below or type your message:`,
       quickReplies: [
-        { label: '⚡ Auto Deposit (CashTap)', action: 'deposit' },
+        { label: '⚡ Auto Deposit (TapTapUp)', action: 'deposit' },
         { label: '💸 Withdraw / Cashout', action: 'withdraw' },
         { label: '🎮 Get Game ID', action: 'game-id' },
         { label: '🏦 Payment Methods', action: 'payments' },
@@ -972,7 +970,7 @@ app.post('/api/auth/google', async (req, res) => {
         agentName: 'GameStrike Concierge',
         text: `Welcome to GameStrike.io, ${user.name}! ⚡\n\nYou signed in with Google — your account is live! Request Instant Deposits, Cashouts, or Game IDs right here.`,
         quickReplies: [
-          { label: '⚡ Auto Deposit (CashTap)', action: 'deposit' },
+          { label: '⚡ Auto Deposit (TapTapUp)', action: 'deposit' },
           { label: '💸 Withdraw / Cashout', action: 'withdraw' },
           { label: '🎮 Get Game ID', action: 'game-id' },
           { label: '🏦 Payment Methods', action: 'payments' },
@@ -1063,7 +1061,7 @@ app.get('/api/games', async (_req, res) => {
 });
 
 const PUBLIC_METHOD_NAMES = {
-  cashtap: 'All Methods',
+  taptapup: 'All Methods',
   cashapp: 'Cash App',
   coinbase: 'Card, Bank or Apple Pay',
   wallet: 'USDC',
@@ -1362,10 +1360,11 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
     const {
       game = 'GameStrike Wallet',
       amount,
-      method = 'cashtap',
+      method = 'taptapup',
       receiptScreenshotUrl = '',
       senderTag = '',
     } = req.body;
+    const gatewayMethod = String(method || 'taptapup').toLowerCase() === 'cashtap' ? 'taptapup' : method;
     const numericAmount = Number(amount);
     if (!numericAmount || numericAmount < 0.5) {
       return res.status(400).json({ error: 'Invalid deposit amount.' });
@@ -1373,7 +1372,7 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
 
     const user = await db.findUserById(req.auth.id);
     const settings = await db.getSettings();
-    const gw = await db.findGatewayByNameOrSlug(method);
+    const gw = await db.findGatewayByNameOrSlug(gatewayMethod);
     if (gw && gw.enabled === false) {
       return res.status(400).json({ error: `${gw.name} is hidden. Pick another payment method.` });
     }
@@ -1417,7 +1416,7 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
 
     const isManual =
       gw?.apiConfig?.provider === 'manual' ||
-      (gw && !gw.apiConfig?.isConnected && !['cashtap', 'cashapp', 'coinbase', 'wallet'].includes(gw.slug));
+      (gw && !gw.apiConfig?.isConnected && !API_GATEWAY_SLUGS.has(gw.slug));
 
     if (isManual) {
       if (!receiptScreenshotUrl) {
@@ -1494,26 +1493,23 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
       return res.status(201).json({ ticket, message: agentMsg, isManual: true });
     }
 
-    // CASHTAP AUTOMATED CHECKOUT FLOW
     const appBase = (process.env.PUBLIC_APP_URL || process.env.CLIENT_ORIGIN || 'https://gamestrike.io').replace(/\/$/, '');
-    const successUrl = `${appBase}/#/chat?deposit=success&ticket=${ticketId}`;
-    const cancelUrl = `${appBase}/#/chat?deposit=cancel&ticket=${ticketId}`;
+    const returnUrl = `${appBase}/#/chat?deposit=success&ticket=${ticketId}`;
+    const webhookUrl = `${appBase}/api/webhooks/taptapup`;
+    const gatewaySlug = gw?.slug || gatewayMethod;
+    const { productId, paymentProvider } = resolveTapTapUpProduct(gatewaySlug);
+    const customerEmail = String(user?.contact || '').includes('@')
+      ? user.contact
+      : `player+${String(req.auth.id).slice(-8)}@gamestrike.io`;
 
-    const lowerMethod = String(method || '').toLowerCase();
-    let paymentMethod = undefined;
-    if (lowerMethod.includes('cashapp')) paymentMethod = 'cashapp';
-    else if (lowerMethod.includes('coinbase') || lowerMethod.includes('card') || lowerMethod.includes('apple')) paymentMethod = 'coinbase';
-    else if (lowerMethod.includes('wallet') || lowerMethod.includes('usdc')) paymentMethod = 'wallet';
-
-    const session = await createCashTapSession({
+    const session = await initiateTapTapUpPayment({
+      productId,
       amount: numericAmount,
-      game,
-      ticketId,
-      userId: String(req.auth.id),
-      customerEmail: user?.contact,
-      paymentMethod,
-      successUrl,
-      cancelUrl,
+      email: customerEmail,
+      merchantReference: ticketId,
+      returnUrl,
+      webhookUrl,
+      paymentProvider,
     });
 
     const ticket = await db.createTicket({
@@ -1521,7 +1517,7 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
       userId: String(req.auth.id),
       playerName: user?.name || 'Player',
       type: 'deposit',
-      title: `CashTap Deposit $${numericAmount.toFixed(2)} → ${game}`,
+      title: `TapTapUp Deposit $${numericAmount.toFixed(2)} → ${game}`,
       subtitle: `Paid $${numericAmount.toFixed(2)} + ${bonusPercent}% ${bonusType} ($${bonusAmount.toFixed(2)}) = Total Load $${totalCredit.toFixed(2)}${resolvedGameUser ? ` • ID: ${resolvedGameUser}` : ''}`,
       amount: numericAmount,
       bonusType,
@@ -1531,11 +1527,11 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
       totalCredit,
       game,
       gameUser: resolvedGameUser,
-      method: paymentMethod ? `CashTap (${paymentMethod})` : 'CashTap Checkout',
-      handle: session.url,
+      method: gw?.name ? `TapTapUp (${gw.name})` : 'TapTapUp Checkout',
+      handle: session.redirectUrl || session.url,
       isManualGateway: false,
       status: 'Processing',
-      externalRef: session.id,
+      externalRef: session.token || session.id,
     });
 
     const agentMsg = await db.createMessage({
@@ -1543,7 +1539,7 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
       threadId: 'concierge',
       sender: 'agent',
       agentName: 'GameStrike Auto-Cashier',
-      text: `Instant CashTap Checkout is ready for Ticket ${ticketId}!\nDeposit: $${numericAmount.toFixed(2)} + **${bonusType} (${bonusPercent}% = $${bonusAmount.toFixed(2)})** = **$${totalCredit.toFixed(2)} Total Load** on ${game}${resolvedGameUser ? ` (${resolvedGameUser})` : ''}.`,
+      text: `TapTapUp checkout is ready for Ticket ${ticketId}!\nDeposit: $${numericAmount.toFixed(2)} + **${bonusType} (${bonusPercent}% = $${bonusAmount.toFixed(2)})** = **$${totalCredit.toFixed(2)} Total Load** on ${game}${resolvedGameUser ? ` (${resolvedGameUser})` : ''}.`,
       card: 'ticket-receipt',
       cardData: {
         ticketId,
@@ -1551,8 +1547,8 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
         game,
         amount: totalCredit,
         method: ticket.method,
-        checkoutUrl: session.url,
-        sessionId: session.id,
+        checkoutUrl: session.redirectUrl || session.url,
+        sessionId: session.token || session.id,
       },
     });
 
@@ -1568,17 +1564,28 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
   }
 });
 
-// LIVE CASHTAP SESSION STATUS SYNC (fallback when webhooks aren't reachable on localhost)
+// TapTapUp token sync (fallback when webhooks are unreachable)
 app.get('/api/tickets/:ticketId/sync', requireAuth, async (req, res) => {
   try {
     const ticket = await db.findTicketById(req.params.ticketId);
     if (!ticket) return res.status(404).json({ error: 'Ticket not found' });
-    if (!ticket.externalRef || !ticket.externalRef.startsWith('cs_')) {
+    if (!ticket.externalRef || ticket.isManualGateway) {
       return res.json({ ticket, session: null });
     }
 
-    const session = await retrieveCashTapSession(ticket.externalRef);
-    const updated = await fulfillCashTapSession(session, 'live-sync');
+    let session = null;
+    try {
+      session = await verifyTapTapUpToken(ticket.externalRef);
+    } catch {
+      session = await getTapTapUpStatus(ticket.externalRef);
+    }
+    const updated = await fulfillTapTapUpPayment({
+      merchantReference: ticket.ticketId,
+      token: ticket.externalRef,
+      status: session?.status,
+      amount: Number(session?.amount || ticket.amount),
+      source: 'live-sync',
+    });
     res.json({ ticket: updated || ticket, session });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -2038,7 +2045,9 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
   ]);
   res.json({
     database: isMongoConnected() ? 'MongoDB Connected' : 'Local JSON Fallback',
-    cashtapConnected: Boolean(process.env.CASHTAP_SECRET_KEY),
+    taptapupConnected: Boolean(
+      process.env.TAPTAPUP_MERCHANT_ID && process.env.TAPTAPUP_SHARED_SECRET
+    ),
     players: players.map((p) => sanitizeAdminPlayer(p, tickets)),
     tickets,
     games: games.map((g) => ({ ...g, imageUrl: normalizeGameImageUrl(g.imageUrl) })),
@@ -2432,7 +2441,6 @@ app.put('/api/admin/gateways/:slug', requireAdmin, async (req, res) => {
   }
 });
 
-const API_GATEWAY_SLUGS = new Set(['cashtap', 'cashapp', 'coinbase', 'wallet']);
 
 function isCodeGateway(gateway) {
   if (!gateway) return false;
@@ -2533,6 +2541,8 @@ await initDatabase();
 
 server.listen(PORT, () => {
   console.log(`\n⚡ GameStrike.io Backend running on http://localhost:${PORT}`);
-  console.log(`   CashTap Checkout API: ${process.env.CASHTAP_SECRET_KEY ? 'LIVE KEY LOADED' : 'NOT SET'}`);
+  console.log(
+    `   TapTapUp API: ${process.env.TAPTAPUP_MERCHANT_ID && process.env.TAPTAPUP_SHARED_SECRET ? 'CONFIGURED' : 'NOT SET'}`
+  );
   console.log(`   Admin Login: ${process.env.ADMIN_EMAIL || 'admin@gamestrike.io'} / ${process.env.ADMIN_PASSWORD || 'Admin@1234'}`);
 });

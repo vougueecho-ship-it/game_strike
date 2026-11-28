@@ -21,7 +21,7 @@ import {
   TicketItem,
   UserProfile,
 } from '../types';
-import { paymentMethodName } from '../data/catalog';
+import { AUTO_CHECKOUT_GATEWAY_IDS, paymentMethodName } from '../data/catalog';
 import { freeplayEligibility, freeplayEligibilityMessage } from '../utils/freeplayEligibility';
 
 interface InlineChatCardProps {
@@ -93,7 +93,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
   const preselectedPay = resolveGatewayBySlug(message.cardData?.preselectedPaymentSlug);
 
   const [methodId, setMethodId] = useState(
-    preselectedPay?.id || gateways[0]?.id || 'cashtap'
+    preselectedPay?.id || gateways[0]?.id || 'taptapup'
   );
   const [activePayMethod, setActivePayMethod] = useState<PaymentGateway | null>(preselectedPay);
   const [gameUser, setGameUser] = useState('');
@@ -214,7 +214,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
     const totalCredit = Number((amount + bonusAmt).toFixed(2));
     const isManualGw =
       selectedGateway &&
-      !['cashtap', 'cashapp', 'coinbase', 'wallet'].includes(selectedGateway.id);
+      !AUTO_CHECKOUT_GATEWAY_IDS.includes(selectedGateway.id as (typeof AUTO_CHECKOUT_GATEWAY_IDS)[number]);
 
     return (
       <div className="inline-card">
@@ -424,8 +424,8 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
             onSubmitDeposit({
               game,
               amount: Math.max(0.5, amount),
-              method: selectedGateway?.id || 'cashtap',
-              handle: selectedGateway?.handle || 'pay.cashtap.cash',
+              method: selectedGateway?.id || 'taptapup',
+              handle: selectedGateway?.handle || 'TapTapUp Hosted Checkout',
               receiptScreenshotUrl: receiptUrl || undefined,
               senderTag: senderTag.trim(),
             });
@@ -811,7 +811,9 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
     const totalCredit = Number((amount + bonusAmt).toFixed(2));
 
     const curGw = activePayMethod || gateways.find((g) => g.id === methodId) || gateways[0];
-    const isManual = curGw && !['cashtap', 'cashapp', 'coinbase', 'wallet'].includes(curGw.id);
+    const isManual =
+      curGw &&
+      !AUTO_CHECKOUT_GATEWAY_IDS.includes(curGw.id as (typeof AUTO_CHECKOUT_GATEWAY_IDS)[number]);
 
     // If a user clicked "Pay with [Gateway]" or clicked the card, show direct interactive payment form!
     if (activePayMethod && curGw) {
@@ -1313,7 +1315,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
             <span>Ticket {d.ticketId}</span>
           </div>
           <span className="status-pill verified">
-            {d.checkoutUrl ? 'CashTap Ready' : 'Confirmed'}
+            {d.checkoutUrl ? 'TapTapUp Ready' : 'Confirmed'}
           </span>
         </div>
 
@@ -1391,7 +1393,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
               className="btn-primary"
               style={{ width: '100%', padding: '10px 14px', fontSize: '0.84rem' }}
             >
-              <span>Pay Now on CashTap</span>
+              <span>Pay Now on TapTapUp</span>
               <ExternalLink size={15} />
             </a>
 
@@ -1408,7 +1410,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
                 }}
               >
                 <RefreshCw size={13} />
-                <span>{syncing ? 'Checking CashTap...' : 'Verify / Sync Payment Status'}</span>
+                <span>{syncing ? 'Checking TapTapUp...' : 'Verify / Sync Payment Status'}</span>
               </button>
             )}
           </div>

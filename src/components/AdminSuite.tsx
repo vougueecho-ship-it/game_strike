@@ -442,7 +442,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
 
   const isApiGateway = (gw: any) =>
     Boolean(gw?.apiConfig?.isConnected) ||
-    ['cashtap', 'cashapp', 'coinbase', 'wallet'].includes(String(gw?.slug || ''));
+    ['taptapup', 'cashapp', 'coinbase', 'wallet'].includes(String(gw?.slug || ''));
 
   const handleToggleGateway = async (gw: any) => {
     if (!token) return;
@@ -1986,7 +1986,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
           <div className="games-container" style={{ maxWidth: 1200, paddingTop: 20 }}>
           <div className="section-head">
             <div>
-              <h2>Payment Gateways (Auto CashTap + Manual)</h2>
+              <h2>Payment Gateways (TapTapUp + Manual)</h2>
               <p>Add manual gateways like Chime/Zelle or control which methods allow Withdrawals.</p>
             </div>
             <button

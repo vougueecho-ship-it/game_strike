@@ -413,7 +413,7 @@ export function matchPaymentMethod(gateways, text) {
     ['venmo', /\bvenm[o]?\b/i],
     ['coinbase', /coin\s*base|apple\s*pay|debit\s*card/i],
     ['wallet', /\busdc\b|\busdt\b/i],
-    ['cashtap', /cash\s*tap|all\s*methods/i],
+    ['taptapup', /taptapup|tap\s*tap|all\s*methods/i],
   ];
   for (const [slug, re] of regexBySlug) {
     if (!re.test(q)) continue;
@@ -450,7 +450,7 @@ function wantsAllPaymentMethods(text) {
 function paymentMentioned(text) {
   const q = String(text || '').toLowerCase();
   return (
-    /\b(payment|pay|tag|qr|chime|zelle|venmo|cashapp|cash app|usdc|crypto|apple pay|cashtap)\b/.test(q) ||
+    /\b(payment|pay|tag|qr|chime|zelle|venmo|cashapp|cash app|btc|crypto|apple pay|taptapup)\b/.test(q) ||
     /\b(tag|payment)\s*(chahiye|do|bhejo|dedo)\b/.test(q)
   );
 }
