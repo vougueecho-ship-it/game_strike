@@ -1062,6 +1062,7 @@ app.get('/api/games', async (_req, res) => {
 
 const PUBLIC_METHOD_NAMES = {
   taptapup: 'All Methods',
+  cashtap: 'All Methods',
   cashapp: 'Cash App',
   coinbase: 'Card, Bank or Apple Pay',
   wallet: 'USDC',
@@ -1091,8 +1092,8 @@ function publicMethodName(gateway) {
   const known = PUBLIC_METHOD_NAMES[String(gateway.slug || '').toLowerCase()];
   if (known) return known;
   const cleaned = String(gateway.name || '')
-    .replace(/\s*[([{][^)\]}]*(?:cash\s*tap|api|manual\s*verify)[^)\]}]*[)\]}]/gi, '')
-    .replace(/\b(via\s+)?cash\s*tap(\s+checkout|\s+api)?\b/gi, '')
+    .replace(/\s*[([{][^)\]}]*(?:cash\s*tap|taptapup|api|manual\s*verify)[^)\]}]*[)\]}]/gi, '')
+    .replace(/\b(via\s+)?(cash\s*tap|taptapup)(\s+checkout|\s+api)?\b/gi, '')
     .replace(/\b(g\s*)?api\b/gi, '')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,–—-]+|[\s,–—-]+$/g, '')
@@ -1105,12 +1106,18 @@ app.get('/api/gateways', async (_req, res) => {
   res.json(
     gateways
       .filter((g) => g.enabled !== false)
-      .map(({ apiConfig, badge, ...rest }) => ({
-        ...rest,
-        id: rest.slug,
-        name: publicMethodName(rest),
-        badge: '',
-      }))
+      .map(({ apiConfig, badge, ...rest }) => {
+        const slug = String(rest.slug || '').toLowerCase();
+        const id = slug === 'cashtap' ? 'taptapup' : rest.slug;
+        return {
+          ...rest,
+          slug: id,
+          id,
+          name: publicMethodName({ ...rest, slug: id }),
+          handle: String(rest.handle || '').replace(/\bcash\s*tap\b/gi, 'TapTapUp'),
+          badge: '',
+        };
+      })
   );
 });
 

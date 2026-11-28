@@ -359,7 +359,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
         <div className="nx-hero-inner">
           <div className="nx-hero-badge">
             <span className="live-dot" />
-            <span>OFFICIAL API GAMING ARENA • INSTANT CASHTAP PAYOUTS</span>
+            <span>OFFICIAL API GAMING ARENA • INSTANT TAPTAPUP PAYOUTS</span>
           </div>
 
           <h1 className="nx-hero-title">
@@ -611,7 +611,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
           )}
         </section>
 
-        {/* LIVE PAYOUTS & CASHTAP ACTIVITY FEED (POLISHED STAKE/ROLLBIT STREAM) */}
+        {/* LIVE PAYOUTS & TAPTAPUP ACTIVITY FEED (POLISHED STAKE/ROLLBIT STREAM) */}
         <section id="nx-live" className="nx-section">
           <div className="nx-sec-header">
             <div>

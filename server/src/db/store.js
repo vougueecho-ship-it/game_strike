@@ -421,9 +421,66 @@ async function seedInitialData() {
     if ((await PaymentGateway.countDocuments()) === 0) {
       await PaymentGateway.insertMany(SEED_GATEWAYS);
     }
+    await migrateLegacyCashTapGateways();
     return;
   }
   throw new Error('MongoDB is required. Local JSON storage is disabled.');
+}
+
+/** One-time style migration: old CashTap slug/names → TapTapUp (runs safely on every boot). */
+async function migrateLegacyCashTapGateways() {
+  if (!useMongo) return;
+
+  await PaymentGateway.updateMany(
+    { 'apiConfig.provider': { $regex: /^cashtap$/i } },
+    { $set: { 'apiConfig.provider': 'taptapup' } }
+  );
+
+  const cashtapRow = await PaymentGateway.findOne({ slug: 'cashtap' });
+  if (cashtapRow) {
+    const taptapupSeed = SEED_GATEWAYS.find((g) => g.slug === 'taptapup');
+    const hasTaptapup = await PaymentGateway.findOne({ slug: 'taptapup' });
+    if (hasTaptapup) {
+      await PaymentGateway.deleteOne({ _id: cashtapRow._id });
+    } else if (taptapupSeed) {
+      await PaymentGateway.updateOne(
+        { _id: cashtapRow._id },
+        {
+          $set: {
+            slug: 'taptapup',
+            name: taptapupSeed.name,
+            handle: taptapupSeed.handle,
+            badge: taptapupSeed.badge,
+            apiConfig: { ...cashtapRow.apiConfig, provider: 'taptapup' },
+          },
+        }
+      );
+    }
+  }
+
+  const stale = await PaymentGateway.find({
+    $or: [{ name: /cashtap/i }, { handle: /cashtap/i }],
+  }).lean();
+
+  for (const gw of stale) {
+    const seed = SEED_GATEWAYS.find((s) => s.slug === gw.slug);
+    if (seed) {
+      await PaymentGateway.updateOne(
+        { _id: gw._id },
+        { $set: { name: seed.name, handle: seed.handle } }
+      );
+    } else {
+      await PaymentGateway.updateOne(
+        { _id: gw._id },
+        {
+          $set: {
+            name: String(gw.name || '').replace(/cashtap/gi, 'TapTapUp'),
+            handle: String(gw.handle || '').replace(/cashtap/gi, 'TapTapUp'),
+          },
+        }
+      );
+    }
+  }
 }
 
 export const db = {
@@ -803,9 +860,14 @@ export const db = {
   },
   async findGatewayByNameOrSlug(nameOrSlug) {
     const q = (nameOrSlug || '').toLowerCase();
+    const slugAliases =
+      q === 'taptapup' || q === 'cashtap' ? ['taptapup', 'cashtap'] : [q];
     if (useMongo) {
       return PaymentGateway.findOne({
-        $or: [{ slug: q }, { name: new RegExp(`^${nameOrSlug}$`, 'i') }],
+        $or: [
+          ...slugAliases.map((slug) => ({ slug })),
+          { name: new RegExp(`^${nameOrSlug}$`, 'i') },
+        ],
       }).lean();
     }
     return (
