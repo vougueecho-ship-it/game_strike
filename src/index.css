@@ -1068,6 +1068,27 @@ a {
   box-shadow: 0 6px 20px rgba(37, 99, 235, 0.34);
 }
 
+.chat-inline-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.chat-inline-link:hover {
+  opacity: 0.88;
+}
+
+.msg-row.agent .msg-inline-link,
+.msg-row.agent .chat-inline-link {
+  color: var(--accent-primary, #3b82f6);
+}
+
+.msg-row.user .chat-inline-link {
+  color: #e0f2fe;
+}
+
 .msg-meta {
   display: flex;
   align-items: center;

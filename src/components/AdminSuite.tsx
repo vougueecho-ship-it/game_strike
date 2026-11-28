@@ -29,6 +29,7 @@ import { BrandLogo } from './BrandLogo';
 import { apiFetch, createRealtimeSocket, enableLockScreenPush } from '../services/api';
 import { gamePosterUrl } from '../utils/gamePosterUrl';
 import { prepareGamePosterDataUrl } from '../utils/prepareGamePosterDataUrl';
+import { ChatMessageText } from './ChatMessageText';
 
 interface AdminSuiteProps {
   darkMode: boolean;
@@ -1294,7 +1295,9 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                                       <Trash2 size={13} />
                                     </button>
                                   </div>
-                                  <div className="msg-bubble">{m.text}</div>
+                                  <div className="msg-bubble">
+                                    <ChatMessageText text={m.text || ''} />
+                                  </div>
                                 </div>
                               )}
                             </>

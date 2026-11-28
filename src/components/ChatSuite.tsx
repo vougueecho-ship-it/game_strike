@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ChatMessageText } from './ChatMessageText';
 import {
   AlertTriangle,
   ArrowDownCircle,
@@ -634,7 +635,9 @@ export const ChatSuite: React.FC<ChatSuiteProps> = ({
                               </button>
                             </div>
                           )}
-                          <div className="msg-bubble">{msg.text}</div>
+                          <div className="msg-bubble">
+                            <ChatMessageText text={msg.text} />
+                          </div>
                         </div>
                       )
                     )}
