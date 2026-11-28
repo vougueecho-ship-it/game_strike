@@ -82,8 +82,20 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
 
   const [game, setGame] = useState(defaultGame);
   const [amount, setAmount] = useState<number>(20);
-  const [methodId, setMethodId] = useState(gateways[0]?.id || 'cashtap');
-  const [activePayMethod, setActivePayMethod] = useState<PaymentGateway | null>(null);
+  const resolveGatewayBySlug = (slug?: string) => {
+    if (!slug) return null;
+    const key = slug.toLowerCase();
+    return (
+      gateways.find((g) => g.id.toLowerCase() === key || (g as { slug?: string }).slug?.toLowerCase() === key) ||
+      null
+    );
+  };
+  const preselectedPay = resolveGatewayBySlug(message.cardData?.preselectedPaymentSlug);
+
+  const [methodId, setMethodId] = useState(
+    preselectedPay?.id || gateways[0]?.id || 'cashtap'
+  );
+  const [activePayMethod, setActivePayMethod] = useState<PaymentGateway | null>(preselectedPay);
   const [gameUser, setGameUser] = useState('');
   const [payoutTag, setPayoutTag] = useState('');
   const [gameBalance, setGameBalance] = useState<number>(0);

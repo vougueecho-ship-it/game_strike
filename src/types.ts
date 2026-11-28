@@ -175,5 +175,7 @@ export interface ChatMessage {
     loginId?: string;
     tempPass?: string;
     preselectedGame?: string;
+    /** Chat opens one payment gateway (slug/id from admin). */
+    preselectedPaymentSlug?: string;
   };
 }

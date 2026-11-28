@@ -1147,6 +1147,7 @@ async function replyAsSupport(user, saved) {
       agentName: reply.agentName,
       text: reply.text,
       card: reply.card,
+      cardData: reply.cardData,
       quickReplies: reply.quickReplies,
       read: true,
     });
