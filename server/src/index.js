@@ -40,7 +40,18 @@ import {
 } from './lib/freeplayEligibility.js';
 import { clientMetaDbPatch, normalizeClientMeta } from './lib/clientMeta.js';
 
-const API_GATEWAY_SLUGS = new Set(['taptapup', 'cashapp', 'coinbase', 'wallet', 'paypal', 'btc']);
+const API_GATEWAY_SLUGS = new Set([
+  'taptapup',
+  'cashapp',
+  'applepay',
+  'googlepay',
+  'credit',
+  'coinbase',
+  'wallet',
+  'paypal',
+  'chime-instant',
+  'btc',
+]);
 
 const PORT = Number(process.env.PORT || 4000);
 const JWT_SECRET = process.env.JWT_SECRET || 'gamestrike_secret_2026';
@@ -1064,9 +1075,14 @@ const PUBLIC_METHOD_NAMES = {
   taptapup: 'All Methods',
   cashtap: 'All Methods',
   cashapp: 'Cash App',
+  applepay: 'Apple Pay',
+  googlepay: 'Google Pay',
+  credit: 'Credit / Debit Card',
   coinbase: 'Card, Bank or Apple Pay',
-  wallet: 'USDC',
-  chime: 'Chime',
+  paypal: 'PayPal',
+  'chime-instant': 'Chime (Instant)',
+  wallet: 'Bitcoin (BTC)',
+  chime: 'Chime (Manual)',
 };
 
 function publicPlatformSettings(settings) {
@@ -1421,9 +1437,11 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
       });
     }
 
+    const isTapTapUpAuto = String(gw?.apiConfig?.provider || '').toLowerCase() === 'taptapup';
     const isManual =
-      gw?.apiConfig?.provider === 'manual' ||
-      (gw && !gw.apiConfig?.isConnected && !API_GATEWAY_SLUGS.has(gw.slug));
+      !isTapTapUpAuto &&
+      (gw?.apiConfig?.provider === 'manual' ||
+        (gw && !gw.apiConfig?.isConnected && !API_GATEWAY_SLUGS.has(String(gw.slug || '').toLowerCase())));
 
     if (isManual) {
       if (!receiptScreenshotUrl) {

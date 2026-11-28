@@ -32,15 +32,23 @@ export const TAPTAPUP_PRODUCTS = {
   default: Number(process.env.TAPTAPUP_PRODUCT_DEFAULT || process.env.TAPTAPUP_PRODUCT_CASHAPP || 351867),
 };
 
-/** Map GameStrike gateway slug → TapTapUp product + optional card wallet. */
+/** Map GameStrike gateway slug → TapTapUp product + optional wallet provider. */
 export function resolveTapTapUpProduct(methodSlug) {
   const slug = String(methodSlug || '').toLowerCase();
   if (slug.includes('cashapp') || slug === 'cashapp') {
     return { productId: TAPTAPUP_PRODUCTS.cashapp };
   }
-  if (slug.includes('coinbase') || slug.includes('card') || slug.includes('apple') || slug === 'coinbase') {
-    const provider = slug.includes('google') ? 'googlepay' : 'applepay';
-    return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: provider };
+  if (slug === 'googlepay' || slug.includes('googlepay')) {
+    return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'googlepay' };
+  }
+  if (slug === 'applepay' || slug.includes('applepay') || slug.includes('apple')) {
+    return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'applepay' };
+  }
+  if (slug === 'credit' || slug.includes('debit') || slug.includes('creditcard')) {
+    return { productId: TAPTAPUP_PRODUCTS.credit };
+  }
+  if (slug.includes('coinbase')) {
+    return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'applepay' };
   }
   if (slug.includes('wallet') || slug.includes('btc') || slug.includes('crypto') || slug === 'wallet') {
     return { productId: TAPTAPUP_PRODUCTS.btc };
@@ -48,11 +56,8 @@ export function resolveTapTapUpProduct(methodSlug) {
   if (slug.includes('paypal')) {
     return { productId: TAPTAPUP_PRODUCTS.paypal };
   }
-  if (slug.includes('chime')) {
+  if (slug === 'chime-instant' || slug === 'chimeinstant' || slug.includes('chime-instant')) {
     return { productId: TAPTAPUP_PRODUCTS.chime };
-  }
-  if (slug.includes('credit')) {
-    return { productId: TAPTAPUP_PRODUCTS.credit };
   }
   return { productId: TAPTAPUP_PRODUCTS.default };
 }

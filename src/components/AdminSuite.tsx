@@ -441,8 +441,8 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
   };
 
   const isApiGateway = (gw: any) =>
-    Boolean(gw?.apiConfig?.isConnected) ||
-    ['taptapup', 'cashapp', 'coinbase', 'wallet'].includes(String(gw?.slug || ''));
+    String(gw?.apiConfig?.provider || '').toLowerCase() === 'taptapup' ||
+    (Boolean(gw?.apiConfig?.isConnected) && String(gw?.apiConfig?.provider || '') !== 'manual');
 
   const handleToggleGateway = async (gw: any) => {
     if (!token) return;

@@ -23,7 +23,12 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { AppDownloadModal } from './AppDownloadModal';
 import { AuthSuite } from './AuthSuite';
-import { AUTO_CHECKOUT_GATEWAY_IDS, paymentMethodName } from '../data/catalog';
+import {
+  defaultDepositGatewayId,
+  filterDepositGateways,
+  isAutoCheckoutGateway,
+  paymentMethodName,
+} from '../data/catalog';
 import { gamePosterUrl } from '../utils/gamePosterUrl';
 import { GameItem, PaymentGateway, PlatformSettings, UserProfile } from '../types';
 
@@ -67,7 +72,7 @@ interface FeedRow {
 
 const MASKED_FIRST = ['A', 'M', 'K', 'D', 'R', 'S', 'J', 'T', 'B', 'C', 'N', 'Z', 'L', 'H'];
 const MASKED_LAST = ['n', 'a', 'v', 'x', 'e', 'k', 'r', 'm', 's', 'p', 'd', 'y'];
-const FEED_METHODS = ['CashApp Pay', 'Chime', 'Card / Apple Pay', 'USDC Base'];
+const FEED_METHODS = ['Cash App', 'Apple Pay', 'PayPal', 'Chime', 'Credit Card', 'Bitcoin'];
 const LOAD_AMOUNTS = [20, 25, 30, 50, 75, 100, 150, 200];
 const CASHOUT_AMOUNTS = [85, 120, 175, 240, 265, 340, 420, 580, 740, 890];
 
@@ -132,7 +137,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
     games.length > 0 ? games[0].name : ''
   );
   const [amount, setAmount] = useState<number>(20);
-  const [gatewayId, setGatewayId] = useState(gateways[0]?.id || 'taptapup');
+  const [gatewayId, setGatewayId] = useState(() => defaultDepositGatewayId(gateways));
   const [gameUser, setGameUser] = useState('');
   const [payoutTag, setPayoutTag] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -178,12 +183,27 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
     return () => clearInterval(id);
   }, [games]);
 
+  useEffect(() => {
+    const deposit = filterDepositGateways(gateways);
+    const withdraw = gateways.filter((g) => g.supportsWithdraw);
+    setGatewayId((current) => {
+      const list = walletTab === 'deposit' ? deposit : withdraw;
+      if (list.some((g) => g.id === current)) return current;
+      return walletTab === 'deposit' ? defaultDepositGatewayId(gateways) : withdraw[0]?.id || 'cashapp';
+    });
+  }, [gateways, walletTab]);
+
+  const depositGateways = filterDepositGateways(gateways);
+
   const filteredGames = games.filter((g) =>
     g.name.toLowerCase().includes(search.toLowerCase())
   );
 
   const activeGateway =
-    gateways.find((g) => g.id === gatewayId) || gateways[0];
+    (walletTab === 'deposit'
+      ? depositGateways.find((g) => g.id === gatewayId)
+      : gateways.find((g) => g.id === gatewayId && g.supportsWithdraw)) ||
+    (walletTab === 'deposit' ? depositGateways[0] : gateways.find((g) => g.supportsWithdraw));
 
   const openChat = () => {
     if (!isLoggedIn) {
@@ -229,9 +249,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
 
     try {
       if (walletTab === 'deposit') {
-        const manual =
-          activeGateway &&
-          !AUTO_CHECKOUT_GATEWAY_IDS.includes(activeGateway.id as (typeof AUTO_CHECKOUT_GATEWAY_IDS)[number]);
+        const manual = activeGateway && !isAutoCheckoutGateway(activeGateway.id);
         if (manual && (!receiptUrl || !senderTag.trim())) {
           setErrorMsg('Add your payment tag and the receipt screenshot.');
           setSubmitting(false);
@@ -240,8 +258,8 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
         const res = await onSubmitDepositFromPage({
           game: selectedGame || games[0]?.name || '',
           amount: Math.max(0.5, amount),
-          method: activeGateway?.id || 'taptapup',
-          handle: activeGateway?.handle || 'TapTapUp Hosted Checkout',
+          method: activeGateway?.id || defaultDepositGatewayId(gateways),
+          handle: activeGateway?.handle || 'TapTapUp Checkout',
           receiptScreenshotUrl: receiptUrl || undefined,
           senderTag: senderTag.trim(),
         });
@@ -797,7 +815,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
             <span>Payment Methods</span>
           </div>
           <div className="nx-pay-tags">
-            {gateways.map((gw) => (
+            {depositGateways.map((gw) => (
               <button
                 key={gw.id}
                 type="button"
@@ -984,24 +1002,18 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
                     value={gatewayId}
                     onChange={(e) => setGatewayId(e.target.value)}
                   >
-                    {gateways
-                      .filter((g) =>
-                        walletTab === 'deposit' ? g.supportsDeposit : g.supportsWithdraw
-                      )
-                      .map((g) => (
+                    {(walletTab === 'deposit' ? depositGateways : gateways.filter((g) => g.supportsWithdraw)).map(
+                      (g) => (
                         <option key={g.id} value={g.id}>
                           {paymentMethodName(g)}
                         </option>
-                      ))}
+                      )
+                    )}
                   </select>
                 </div>
 
                 {/* Manual Gateway Details & Receipt in Modal */}
-                {walletTab === 'deposit' &&
-                  activeGateway &&
-                  !AUTO_CHECKOUT_GATEWAY_IDS.includes(
-                    activeGateway.id as (typeof AUTO_CHECKOUT_GATEWAY_IDS)[number]
-                  ) && (
+                {walletTab === 'deposit' && activeGateway && !isAutoCheckoutGateway(activeGateway.id) && (
                   <div style={{ background: 'var(--nx-bg-surface-soft)', border: '1px solid var(--border-subtle)', borderRadius: 10, padding: 12, marginBottom: 14 }}>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
                       Send ${amount} to official {paymentMethodName(activeGateway)} Tag:

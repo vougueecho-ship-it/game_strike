@@ -90,27 +90,6 @@ const SEED_GAMES = [
 const TAPTAPUP_API_BASE = process.env.TAPTAPUP_API_BASE || 'https://taptapup.xyz/api/v1';
 const SEED_GATEWAYS = [
   {
-    slug: 'taptapup',
-    name: 'All Methods',
-    handle: 'TapTapUp Hosted Checkout',
-    badge: 'Auto Instant',
-    eta: 'Instant Auto',
-    minAmount: 2,
-    maxAmount: 500,
-    fee: 'Auto Settlement',
-    supportsDeposit: true,
-    supportsWithdraw: false,
-    color: '#10B981',
-    enabled: true,
-    apiConfig: {
-      provider: 'taptapup',
-      baseUrl: TAPTAPUP_API_BASE,
-      apiKey: '',
-      webhookSecret: '',
-      isConnected: true,
-    },
-  },
-  {
     slug: 'cashapp',
     name: 'Cash App',
     handle: 'TapTapUp — Cash App',
@@ -132,10 +111,10 @@ const SEED_GATEWAYS = [
     },
   },
   {
-    slug: 'coinbase',
-    name: 'Card, Bank or Apple Pay',
-    handle: 'TapTapUp — Apple / Google Pay',
-    badge: 'Card & Apple Pay',
+    slug: 'applepay',
+    name: 'Apple Pay',
+    handle: 'TapTapUp — Apple Pay',
+    badge: 'Wallet',
     eta: 'Instant Auto',
     minAmount: 2,
     maxAmount: 200,
@@ -153,10 +132,94 @@ const SEED_GATEWAYS = [
     },
   },
   {
+    slug: 'googlepay',
+    name: 'Google Pay',
+    handle: 'TapTapUp — Google Pay',
+    badge: 'Wallet',
+    eta: 'Instant Auto',
+    minAmount: 2,
+    maxAmount: 200,
+    fee: 'Auto Settlement',
+    supportsDeposit: true,
+    supportsWithdraw: false,
+    color: '#4285F4',
+    enabled: true,
+    apiConfig: {
+      provider: 'taptapup',
+      baseUrl: TAPTAPUP_API_BASE,
+      apiKey: '',
+      webhookSecret: '',
+      isConnected: true,
+    },
+  },
+  {
+    slug: 'credit',
+    name: 'Credit / Debit Card',
+    handle: 'TapTapUp — Card Checkout',
+    badge: 'Card',
+    eta: 'Instant Auto',
+    minAmount: 2,
+    maxAmount: 200,
+    fee: 'Auto Settlement',
+    supportsDeposit: true,
+    supportsWithdraw: false,
+    color: '#7C3AED',
+    enabled: true,
+    apiConfig: {
+      provider: 'taptapup',
+      baseUrl: TAPTAPUP_API_BASE,
+      apiKey: '',
+      webhookSecret: '',
+      isConnected: true,
+    },
+  },
+  {
+    slug: 'paypal',
+    name: 'PayPal',
+    handle: 'TapTapUp — PayPal',
+    badge: 'PayPal',
+    eta: 'Instant Auto',
+    minAmount: 2,
+    maxAmount: 500,
+    fee: 'Auto Settlement',
+    supportsDeposit: true,
+    supportsWithdraw: false,
+    color: '#003087',
+    enabled: true,
+    apiConfig: {
+      provider: 'taptapup',
+      baseUrl: TAPTAPUP_API_BASE,
+      apiKey: '',
+      webhookSecret: '',
+      isConnected: true,
+    },
+  },
+  {
+    slug: 'chime-instant',
+    name: 'Chime (Instant)',
+    handle: 'TapTapUp — Chime Checkout',
+    badge: 'Chime Auto',
+    eta: 'Instant Auto',
+    minAmount: 2,
+    maxAmount: 500,
+    fee: 'Auto Settlement',
+    supportsDeposit: true,
+    supportsWithdraw: false,
+    color: '#22C55E',
+    enabled: true,
+    apiConfig: {
+      provider: 'taptapup',
+      baseUrl: TAPTAPUP_API_BASE,
+      apiKey: '',
+      webhookSecret: '',
+      isConnected: true,
+    },
+  },
+  {
     slug: 'wallet',
-    name: 'BTC Lightning',
+    name: 'Bitcoin (BTC)',
     handle: 'TapTapUp — BTC Lightning',
-    badge: 'High Limit',
+    badge: 'Crypto',
     eta: 'Instant Auto',
     minAmount: 5,
     maxAmount: 500,
@@ -175,7 +238,7 @@ const SEED_GATEWAYS = [
   },
   {
     slug: 'chime',
-    name: 'Chime',
+    name: 'Chime (Manual)',
     handle: '$GameStrike-Chime',
     badge: 'Manual Verify',
     eta: '2–5 mins',
@@ -184,7 +247,7 @@ const SEED_GATEWAYS = [
     fee: '0% Fee',
     supportsDeposit: true,
     supportsWithdraw: true,
-    color: '#22C55E',
+    color: '#15803D',
     enabled: true,
     apiConfig: {
       provider: 'manual',
@@ -422,6 +485,7 @@ async function seedInitialData() {
       await PaymentGateway.insertMany(SEED_GATEWAYS);
     }
     await migrateLegacyCashTapGateways();
+    await ensureIndividualTapTapUpGateways();
     return;
   }
   throw new Error('MongoDB is required. Local JSON storage is disabled.');
@@ -438,20 +502,20 @@ async function migrateLegacyCashTapGateways() {
 
   const cashtapRow = await PaymentGateway.findOne({ slug: 'cashtap' });
   if (cashtapRow) {
-    const taptapupSeed = SEED_GATEWAYS.find((g) => g.slug === 'taptapup');
-    const hasTaptapup = await PaymentGateway.findOne({ slug: 'taptapup' });
-    if (hasTaptapup) {
+    const cashappSeed = SEED_GATEWAYS.find((g) => g.slug === 'cashapp');
+    const hasCashapp = await PaymentGateway.findOne({ slug: 'cashapp' });
+    if (hasCashapp) {
       await PaymentGateway.deleteOne({ _id: cashtapRow._id });
-    } else if (taptapupSeed) {
+    } else if (cashappSeed) {
       await PaymentGateway.updateOne(
         { _id: cashtapRow._id },
         {
           $set: {
-            slug: 'taptapup',
-            name: taptapupSeed.name,
-            handle: taptapupSeed.handle,
-            badge: taptapupSeed.badge,
-            apiConfig: { ...cashtapRow.apiConfig, provider: 'taptapup' },
+            slug: 'cashapp',
+            name: cashappSeed.name,
+            handle: cashappSeed.handle,
+            badge: cashappSeed.badge,
+            apiConfig: { ...cashtapRow.apiConfig, provider: 'taptapup', isConnected: true },
           },
         }
       );
@@ -480,6 +544,36 @@ async function migrateLegacyCashTapGateways() {
         }
       );
     }
+  }
+}
+
+/** Ensure each TapTapUp product has its own gateway row; hide legacy bundled methods. */
+async function ensureIndividualTapTapUpGateways() {
+  if (!useMongo) return;
+
+  for (const seed of SEED_GATEWAYS) {
+    await PaymentGateway.updateOne({ slug: seed.slug }, { $setOnInsert: seed }, { upsert: true });
+  }
+
+  await PaymentGateway.updateMany(
+    { slug: { $in: ['taptapup', 'coinbase'] } },
+    { $set: { supportsDeposit: false, enabled: false } }
+  );
+
+  const chimeRow = await PaymentGateway.findOne({ slug: 'chime' }).lean();
+  if (chimeRow && String(chimeRow.apiConfig?.provider || '').toLowerCase() === 'taptapup') {
+    const manualSeed = SEED_GATEWAYS.find((g) => g.slug === 'chime');
+    await PaymentGateway.updateOne(
+      { slug: 'chime' },
+      {
+        $set: {
+          name: manualSeed?.name || 'Chime (Manual)',
+          handle: manualSeed?.handle || chimeRow.handle,
+          'apiConfig.provider': 'manual',
+          'apiConfig.isConnected': false,
+        },
+      }
+    );
   }
 }
 

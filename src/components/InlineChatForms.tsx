@@ -21,7 +21,12 @@ import {
   TicketItem,
   UserProfile,
 } from '../types';
-import { AUTO_CHECKOUT_GATEWAY_IDS, paymentMethodName } from '../data/catalog';
+import {
+  defaultDepositGatewayId,
+  filterDepositGateways,
+  isAutoCheckoutGateway,
+  paymentMethodName,
+} from '../data/catalog';
 import { freeplayEligibility, freeplayEligibilityMessage } from '../utils/freeplayEligibility';
 
 interface InlineChatCardProps {
@@ -92,8 +97,10 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
   };
   const preselectedPay = resolveGatewayBySlug(message.cardData?.preselectedPaymentSlug);
 
+  const depositGateways = filterDepositGateways(gateways);
+
   const [methodId, setMethodId] = useState(
-    preselectedPay?.id || gateways[0]?.id || 'taptapup'
+    preselectedPay?.id || defaultDepositGatewayId(gateways)
   );
   const [activePayMethod, setActivePayMethod] = useState<PaymentGateway | null>(preselectedPay);
   const [gameUser, setGameUser] = useState('');
@@ -212,9 +219,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
       : Number(settings.regularBonusPercent || 0);
     const bonusAmt = Number(((amount * bonusPct) / 100).toFixed(2));
     const totalCredit = Number((amount + bonusAmt).toFixed(2));
-    const isManualGw =
-      selectedGateway &&
-      !AUTO_CHECKOUT_GATEWAY_IDS.includes(selectedGateway.id as (typeof AUTO_CHECKOUT_GATEWAY_IDS)[number]);
+    const isManualGw = selectedGateway && !isAutoCheckoutGateway(selectedGateway.id);
 
     return (
       <div className="inline-card">
@@ -302,9 +307,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
             }}
             disabled={submitted}
           >
-            {gateways
-              .filter((g) => g.supportsDeposit)
-              .map((g) => (
+            {depositGateways.map((g) => (
                 <option key={g.id} value={g.id}>
                   {paymentMethodName(g)}
                 </option>
@@ -424,8 +427,8 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
             onSubmitDeposit({
               game,
               amount: Math.max(0.5, amount),
-              method: selectedGateway?.id || 'taptapup',
-              handle: selectedGateway?.handle || 'TapTapUp Hosted Checkout',
+              method: selectedGateway?.id || defaultDepositGatewayId(gateways),
+              handle: selectedGateway?.handle || 'TapTapUp Checkout',
               receiptScreenshotUrl: receiptUrl || undefined,
               senderTag: senderTag.trim(),
             });
@@ -811,9 +814,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
     const totalCredit = Number((amount + bonusAmt).toFixed(2));
 
     const curGw = activePayMethod || gateways.find((g) => g.id === methodId) || gateways[0];
-    const isManual =
-      curGw &&
-      !AUTO_CHECKOUT_GATEWAY_IDS.includes(curGw.id as (typeof AUTO_CHECKOUT_GATEWAY_IDS)[number]);
+    const isManual = curGw && !isAutoCheckoutGateway(curGw.id);
 
     // If a user clicked "Pay with [Gateway]" or clicked the card, show direct interactive payment form!
     if (activePayMethod && curGw) {
@@ -1054,7 +1055,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
         </p>
 
         <div style={{ display: 'grid', gap: 9 }}>
-          {gateways.map((gw) => {
+          {depositGateways.map((gw) => {
             return (
               <div
                 key={gw.id}
