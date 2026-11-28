@@ -540,12 +540,7 @@ export const GamesLandingPage: React.FC<GamesLandingPageProps> = ({
           ) : (
             <div className="nx-games-grid">
               {filteredGames.map((game) => {
-                const coverImg =
-                  game.id === 'juwa-777'
-                    ? '/games/juwa-official.png'
-                    : game.id === 'game-vault-999'
-                    ? '/games/vault-bg.jpg'
-                    : game.imageUrl || '';
+                const coverImg = game.imageUrl || '';
 
                 return (
                   <article key={game.id} className="nx-game-card">

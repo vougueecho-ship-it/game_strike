@@ -30,16 +30,33 @@ export const JUWA_STATUS_CODES = {
   400: 'Parameter error',
 };
 
+function isJuwa20(apiConfig = {}) {
+  const provider = String(apiConfig.provider || '').toLowerCase();
+  const base = String(apiConfig.baseUrl || '').toLowerCase();
+  return provider === 'juwa20' || provider === 'juwa2' || base.includes('juwa2');
+}
+
 function resolveJuwaConfig(apiConfig = {}) {
   const isVault =
     apiConfig.provider === 'gamevault999' ||
     String(apiConfig.baseUrl || '').includes('gamevault999');
+  const isJ2 = isJuwa20(apiConfig);
 
   const envBase = isVault
     ? process.env.GAMEVAULT_BASE_URL || 'https://apius.gamevault999.com'
-    : process.env.JUWA_BASE_URL || DEFAULT_JUWA_BASE_URL;
-  const envAgent = isVault ? process.env.GAMEVAULT_AGENT_ID : process.env.JUWA_AGENT_ID;
-  const envSecret = isVault ? process.env.GAMEVAULT_SECRET_KEY : process.env.JUWA_SECRET_KEY;
+    : isJ2
+      ? process.env.JUWA2_BASE_URL || ''
+      : process.env.JUWA_BASE_URL || DEFAULT_JUWA_BASE_URL;
+  const envAgent = isVault
+    ? process.env.GAMEVAULT_AGENT_ID
+    : isJ2
+      ? process.env.JUWA2_AGENT_ID
+      : process.env.JUWA_AGENT_ID;
+  const envSecret = isVault
+    ? process.env.GAMEVAULT_SECRET_KEY
+    : isJ2
+      ? process.env.JUWA2_SECRET_KEY
+      : process.env.JUWA_SECRET_KEY;
 
   const baseUrl = (apiConfig.baseUrl || envBase).replace(/\/$/, '');
   const agentId = String(apiConfig.agentId || envAgent || '').trim();
@@ -47,10 +64,20 @@ function resolveJuwaConfig(apiConfig = {}) {
     apiConfig.apiSecret || apiConfig.apiKey || envSecret || ''
   ).trim();
 
-  const label = isVault ? 'Game Vault 999' : 'Juwa 777';
+  const label = isVault ? 'Game Vault 999' : isJ2 ? 'Juwa 2.0' : 'Juwa 777';
+  const envHint = isVault
+    ? 'GAMEVAULT_AGENT_ID & GAMEVAULT_SECRET_KEY'
+    : isJ2
+      ? 'JUWA2_BASE_URL, JUWA2_AGENT_ID & JUWA2_SECRET_KEY'
+      : 'JUWA_AGENT_ID & JUWA_SECRET_KEY';
+  if (!baseUrl) {
+    throw new Error(
+      `${label} API base URL missing: set base URL in Admin → Games & APIs or ${isJ2 ? 'JUWA2_BASE_URL' : isVault ? 'GAMEVAULT_BASE_URL' : 'JUWA_BASE_URL'} in server/.env.`
+    );
+  }
   if (!agentId || !secretKey) {
     throw new Error(
-      `${label} credentials missing: set ${isVault ? 'GAMEVAULT_AGENT_ID & GAMEVAULT_SECRET_KEY' : 'JUWA_AGENT_ID & JUWA_SECRET_KEY'} in server/.env or Admin Panel → Games & APIs.`
+      `${label} credentials missing: set ${envHint} in server/.env or Admin Panel → Games & APIs.`
     );
   }
   return { baseUrl, agentId, secretKey };

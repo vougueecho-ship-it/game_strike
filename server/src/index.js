@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import http from 'http';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
@@ -1602,7 +1604,7 @@ app.post('/api/tickets/freeplay', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Upload the Primary inbox screenshot first.' });
     }
     if (!game) {
-      return res.status(400).json({ error: 'Pick which game freeplay should load on (Juwa or Game Vault).' });
+      return res.status(400).json({ error: 'Pick which connected game freeplay should load on.' });
     }
 
     const gameUser = await resolveGameLoginForLoad(req.auth.id, game, req.body.gameUser);
@@ -2261,6 +2263,51 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
   try {
     const saved = await db.upsertGame(req.params.slug, req.body);
     res.json(saved);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+function resolvePublicGamesDir() {
+  const candidates = [
+    path.resolve(process.cwd(), '../public/games'),
+    path.resolve(process.cwd(), 'public/games'),
+  ];
+  for (const dir of candidates) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      return dir;
+    } catch {
+      // try next
+    }
+  }
+  const fallback = candidates[0];
+  fs.mkdirSync(fallback, { recursive: true });
+  return fallback;
+}
+
+app.post('/api/admin/games/:slug/poster', requireAdmin, async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    if (!slug) return res.status(400).json({ error: 'Game slug required.' });
+    const raw = String(req.body?.dataUrl || '');
+    const match = raw.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
+    if (!match) {
+      return res.status(400).json({ error: 'Upload a PNG, JPG, or WebP poster image.' });
+    }
+    let ext = match[1].toLowerCase();
+    if (ext === 'jpeg') ext = 'jpg';
+    const buf = Buffer.from(match[2], 'base64');
+    if (buf.length > 5 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Poster must be under 5 MB.' });
+    }
+    const fileName = `${slug}-poster.${ext}`;
+    const filePath = path.join(resolvePublicGamesDir(), fileName);
+    fs.writeFileSync(filePath, buf);
+    const cacheBust = Date.now();
+    const imageUrl = `/games/${fileName}?v=${cacheBust}`;
+    const saved = await db.upsertGame(slug, { imageUrl: `/games/${fileName}` });
+    res.json({ imageUrl, game: saved });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

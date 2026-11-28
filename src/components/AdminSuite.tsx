@@ -72,6 +72,8 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
 
   const adminSocketRef = useRef<ReturnType<typeof createRealtimeSocket> | null>(null);
   const adminFileRef = useRef<HTMLInputElement | null>(null);
+  const gamePosterInputRef = useRef<HTMLInputElement | null>(null);
+  const [posterUploading, setPosterUploading] = useState(false);
 
   const playChime = () => {
     try {
@@ -361,18 +363,65 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
     setTimeout(() => setSaveBanner(''), 6000);
   };
 
+  const gameSlugFromDraft = (game: any) =>
+    String(
+      game?.slug ||
+        String(game?.name || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') ||
+        ''
+    );
+
   const handleSaveGameApi = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token || !editingGame) return;
-    await apiFetch(
-      `/api/admin/games/${editingGame.slug}`,
-      { method: 'PUT', body: JSON.stringify(editingGame) },
-      token
-    );
+    const slug = gameSlugFromDraft(editingGame);
+    const payload = { ...editingGame, slug };
+    await apiFetch(`/api/admin/games/${slug}`, { method: 'PUT', body: JSON.stringify(payload) }, token);
     await loadOverview(token);
     setEditingGame(null);
-    setSaveBanner(`Saved Game API configuration for ${editingGame.name}.`);
+    setSaveBanner(`Saved ${payload.name} (API + poster settings).`);
     setTimeout(() => setSaveBanner(''), 3500);
+  };
+
+  const handleUploadGamePoster = async (file: File | undefined) => {
+    if (!token || !editingGame || !file) return;
+    const slug = gameSlugFromDraft(editingGame);
+    if (!slug) {
+      alert('Enter a game name first.');
+      return;
+    }
+    setPosterUploading(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Read failed'));
+        reader.onerror = () => reject(new Error('Could not read image.'));
+        reader.readAsDataURL(file);
+      });
+      const res = await apiFetch<{ imageUrl: string; game: any }>(
+        `/api/admin/games/${slug}/poster`,
+        { method: 'POST', body: JSON.stringify({ dataUrl }) },
+        token
+      );
+      setEditingGame((prev: any) =>
+        prev ? { ...prev, slug, imageUrl: res.game?.imageUrl || res.imageUrl.split('?')[0] } : prev
+      );
+      setGames((prev) =>
+        prev.map((g) =>
+          g.slug === slug ? { ...g, imageUrl: res.game?.imageUrl || res.imageUrl.split('?')[0] } : g
+        )
+      );
+      setSaveBanner(`Poster updated for ${editingGame.name}.`);
+      setTimeout(() => setSaveBanner(''), 3500);
+    } catch (err: any) {
+      alert(err.message || 'Poster upload failed.');
+    } finally {
+      setPosterUploading(false);
+      if (gamePosterInputRef.current) gamePosterInputRef.current.value = '';
+    }
   };
 
   const handleSaveGatewayApi = async (e: React.FormEvent) => {
@@ -1618,6 +1667,8 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                   platforms: ['Web', 'iOS', 'Android'],
                   minDeposit: 10,
                   initials: 'GS',
+                  imageUrl: '',
+                  downloadUrl: '',
                   accentFrom: '#2563EB',
                   accentTo: '#06B6D4',
                   enabled: true,
@@ -1644,6 +1695,24 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
             <div className="admin-api-grid">
               {games.map((g) => (
                 <div key={g.slug} className="admin-api-card">
+                  {g.imageUrl ? (
+                    <div
+                      style={{
+                        width: '100%',
+                        aspectRatio: '3 / 4',
+                        borderRadius: 10,
+                        overflow: 'hidden',
+                        marginBottom: 10,
+                        background: 'var(--bg-surface-soft)',
+                      }}
+                    >
+                      <img
+                        src={g.imageUrl}
+                        alt={`${g.name} poster`}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    </div>
+                  ) : null}
                   <div className="admin-api-card-top">
                     <div className="admin-api-icon">
                       <Gamepad2 size={18} color="#ffd166" />
@@ -1735,6 +1804,59 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     value={editingGame.name || ''}
                     onChange={(e) => setEditingGame({ ...editingGame, name: e.target.value })}
                     required
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">Lobby poster (Games page card)</label>
+                  {editingGame.imageUrl ? (
+                    <img
+                      src={editingGame.imageUrl}
+                      alt="Poster preview"
+                      style={{
+                        width: '100%',
+                        maxHeight: 220,
+                        objectFit: 'cover',
+                        borderRadius: 10,
+                        marginBottom: 8,
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                    />
+                  ) : (
+                    <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 8px' }}>
+                      No poster yet — upload below or paste a URL.
+                    </p>
+                  )}
+                  <input
+                    className="field-input mono"
+                    placeholder="/games/juwa-2-0-poster.jpg"
+                    value={editingGame.imageUrl || ''}
+                    onChange={(e) => setEditingGame({ ...editingGame, imageUrl: e.target.value })}
+                  />
+                  <input
+                    ref={gamePosterInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleUploadGamePoster(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: '100%', marginTop: 8, padding: '8px 12px', fontSize: '0.8rem' }}
+                    disabled={posterUploading}
+                    onClick={() => gamePosterInputRef.current?.click()}
+                  >
+                    <ImagePlus size={14} />
+                    <span>{posterUploading ? 'Uploading…' : 'Upload poster image'}</span>
+                  </button>
+                </div>
+                <div className="field-group">
+                  <label className="field-label">App download link</label>
+                  <input
+                    className="field-input"
+                    placeholder="https://..."
+                    value={editingGame.downloadUrl || ''}
+                    onChange={(e) => setEditingGame({ ...editingGame, downloadUrl: e.target.value })}
                   />
                 </div>
                 <div className="field-group">

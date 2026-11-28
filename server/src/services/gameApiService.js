@@ -14,9 +14,12 @@ function usesExternalMd5Protocol(game) {
   const name = String(game?.name || '').toLowerCase();
   return (
     provider === 'juwa777' ||
+    provider === 'juwa20' ||
+    provider === 'juwa2' ||
     provider === 'gamevault999' ||
     provider === 'external-md5' ||
     slug === 'juwa-777' ||
+    slug === 'juwa-2-0' ||
     slug === 'game-vault-999' ||
     name.includes('juwa') ||
     name.includes('vault')
@@ -25,8 +28,7 @@ function usesExternalMd5Protocol(game) {
 
 /**
  * Unified Pluggable Game API Adapter
- * Routes Juwa 777 (external.juwa777.com) & Game Vault 999 (apius.gamevault999.com)
- * through the exact MD5 + multipart/form-data External API client.
+ * Routes Juwa 777, Juwa 2.0 & Game Vault 999 through the MD5 + multipart/form-data External API.
  */
 export async function createGameAccount(game, user) {
   const cfg = game?.apiConfig || {};

@@ -37,6 +37,31 @@ const SEED_GAMES = [
     },
   },
   {
+    slug: 'juwa-2-0',
+    name: 'Juwa 2.0',
+    tag: 'Official API',
+    category: 'Hot',
+    platforms: ['iOS', 'Android'],
+    minDeposit: 5,
+    playersOnline: 0,
+    accentFrom: '#7C3AED',
+    accentTo: '#2563EB',
+    initials: 'J2',
+    imageUrl: '',
+    downloadUrl: process.env.JUWA2_DOWNLOAD_URL || 'https://juwa2.com',
+    enabled: true,
+    apiConfig: {
+      provider: 'juwa20',
+      baseUrl: process.env.JUWA2_BASE_URL || '',
+      apiKey: '',
+      apiSecret: '',
+      agentId: process.env.JUWA2_AGENT_ID || '',
+      isConnected: Boolean(
+        process.env.JUWA2_BASE_URL && process.env.JUWA2_AGENT_ID && process.env.JUWA2_SECRET_KEY
+      ),
+    },
+  },
+  {
     slug: 'game-vault-999',
     name: 'Game Vault 999',
     tag: 'Official API',
@@ -374,21 +399,23 @@ async function seedInitialData() {
   const adminPass = process.env.ADMIN_PASSWORD || 'Admin@1234';
 
   if (useMongo) {
-    if ((await User.countDocuments()) > 0) return;
-    const adminExists = await User.findOne({ contact: adminEmail });
-    if (!adminExists) {
-      await User.create({
-        playerCode: 'ADMIN-001',
-        name: 'GameStrike Admin',
-        username: '@admin',
-        contact: adminEmail,
-        passwordHash: await bcrypt.hash(adminPass, 10),
-        role: 'admin',
-        tier: 'VIP Strike',
-      });
+    const hasUsers = (await User.countDocuments()) > 0;
+    if (!hasUsers) {
+      const adminExists = await User.findOne({ contact: adminEmail });
+      if (!adminExists) {
+        await User.create({
+          playerCode: 'ADMIN-001',
+          name: 'GameStrike Admin',
+          username: '@admin',
+          contact: adminEmail,
+          passwordHash: await bcrypt.hash(adminPass, 10),
+          role: 'admin',
+          tier: 'VIP Strike',
+        });
+      }
     }
-    if ((await Game.countDocuments()) === 0 && SEED_GAMES.length > 0) {
-      await Game.insertMany(SEED_GAMES);
+    for (const game of SEED_GAMES) {
+      await Game.updateOne({ slug: game.slug }, { $setOnInsert: game }, { upsert: true });
     }
     if ((await PaymentGateway.countDocuments()) === 0) {
       await PaymentGateway.insertMany(SEED_GATEWAYS);

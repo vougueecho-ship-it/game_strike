@@ -12,6 +12,7 @@ const gameSchema = new mongoose.Schema(
     accentFrom: { type: String, default: '#2563EB' },
     accentTo: { type: String, default: '#06B6D4' },
     initials: { type: String, default: 'GS' },
+    imageUrl: { type: String, default: '' },
     downloadUrl: { type: String, default: '#' },
     enabled: { type: Boolean, default: true },
     // Pluggable Game Provider API Config
