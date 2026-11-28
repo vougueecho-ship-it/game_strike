@@ -1,16 +1,13 @@
-import { resolveApiBase } from '../services/api';
-
-/** Map stored poster paths to the URL the browser should request. */
+/** Normalize stored paths (legacy API path → same-origin /games URL nginx already serves). */
 export function normalizeGamePosterPath(path?: string): string {
   const raw = String(path || '').trim();
   if (!raw || /^https?:\/\//i.test(raw)) return raw;
   const safe = raw.startsWith('/') ? raw : `/${raw}`;
-  if (safe.startsWith('/api/static/games/')) return safe;
-  if (safe.startsWith('/games/')) return `/api/static/games/${safe.slice('/games/'.length)}`;
+  if (safe.startsWith('/api/static/games/')) return `/games/${safe.slice('/api/static/games/'.length)}`;
   return safe;
 }
 
-/** Poster img src — dynamic uploads are served by the API, not the Vite/dist root. */
+/** Same-origin poster paths; cache-bust after admin upload. */
 export function gamePosterUrl(path?: string, bust?: number | string) {
   const raw = String(path || '').trim();
   if (!raw) return '';
@@ -21,8 +18,7 @@ export function gamePosterUrl(path?: string, bust?: number | string) {
     return `${raw}${sep}v=${v}`;
   }
 
-  const normalized = normalizeGamePosterPath(raw);
-  const base = resolveApiBase().replace(/\/$/, '');
-  const sep = normalized.includes('?') ? '&' : '?';
-  return `${base}${normalized}${sep}v=${v}`;
+  const safe = normalizeGamePosterPath(raw);
+  const sep = safe.includes('?') ? '&' : '?';
+  return `${safe}${sep}v=${v}`;
 }

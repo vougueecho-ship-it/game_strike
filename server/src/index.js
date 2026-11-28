@@ -1055,6 +1055,7 @@ app.get('/api/games', async (_req, res) => {
       .filter((g) => g.enabled !== false)
       .map(({ apiConfig, ...rest }) => ({
         ...rest,
+        imageUrl: normalizeGameImageUrl(rest.imageUrl),
         id: rest.slug,
         apiConnected: Boolean(apiConfig?.isConnected),
       }))
@@ -2039,7 +2040,7 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
     cashtapConnected: Boolean(process.env.CASHTAP_SECRET_KEY),
     players: players.map((p) => sanitizeAdminPlayer(p, tickets)),
     tickets,
-    games,
+    games: games.map((g) => ({ ...g, imageUrl: normalizeGameImageUrl(g.imageUrl) })),
     gateways,
     settings,
   });
@@ -2259,12 +2260,23 @@ app.patch('/api/admin/tickets/:ticketId', requireAdmin, async (req, res) => {
   }
 });
 
-function resolvePublicGamesDir() {
-  const candidates = [
+function normalizeGameImageUrl(imageUrl) {
+  const s = String(imageUrl || '').trim();
+  if (s.startsWith('/api/static/games/')) return `/games/${s.slice('/api/static/games/'.length)}`;
+  return s;
+}
+
+function posterStorageDirs() {
+  const dirs = [
+    path.resolve(process.cwd(), '../dist/games'),
     path.resolve(process.cwd(), '../public/games'),
     path.resolve(process.cwd(), 'public/games'),
   ];
-  for (const dir of candidates) {
+  return [...new Set(dirs)];
+}
+
+function resolvePublicGamesDir() {
+  for (const dir of posterStorageDirs()) {
     try {
       fs.mkdirSync(dir, { recursive: true });
       return dir;
@@ -2272,9 +2284,23 @@ function resolvePublicGamesDir() {
       // try next
     }
   }
-  const fallback = candidates[0];
+  const fallback = posterStorageDirs()[0];
   fs.mkdirSync(fallback, { recursive: true });
   return fallback;
+}
+
+function writePosterToAllDirs(fileName, buf) {
+  let wrote = false;
+  for (const dir of posterStorageDirs()) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, fileName), buf);
+      wrote = true;
+    } catch {
+      // try next
+    }
+  }
+  if (!wrote) throw new Error('Could not save poster file on disk.');
 }
 
 function saveGamePosterFromDataUrl(slug, raw) {
@@ -2293,18 +2319,9 @@ function saveGamePosterFromDataUrl(slug, raw) {
     throw new Error('Poster must be under 5 MB.');
   }
   const fileName = `${cleanSlug}-poster.${ext}`;
-  const filePath = path.join(resolvePublicGamesDir(), fileName);
-  fs.writeFileSync(filePath, buf);
-  return `/api/static/games/${fileName}`;
+  writePosterToAllDirs(fileName, buf);
+  return `/games/${fileName}`;
 }
-
-app.use(
-  '/api/static/games',
-  express.static(resolvePublicGamesDir(), {
-    maxAge: process.env.NODE_ENV === 'production' ? '7d' : 0,
-    etag: true,
-  })
-);
 
 app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
   try {
