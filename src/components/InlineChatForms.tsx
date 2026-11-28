@@ -817,16 +817,11 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
     if (activePayMethod && curGw) {
       return (
         <div className="inline-card">
-          <div className="inline-card-header">
-            <button
-              type="button"
-              className="msg-act-btn"
-              style={{ fontSize: '0.74rem', padding: '3px 8px', display: 'flex', alignItems: 'center', gap: 4 }}
-              onClick={() => setActivePayMethod(null)}
-            >
-              <span>← All Gateways</span>
+          <div className="inline-card-header inline-card-header--gateway">
+            <button type="button" className="inline-card-back" onClick={() => setActivePayMethod(null)}>
+              ← All gateways
             </button>
-            <span className="status-pill verified">
+            <span className="status-pill verified" title={paymentMethodName(curGw)}>
               {paymentMethodName(curGw)}
             </span>
           </div>
