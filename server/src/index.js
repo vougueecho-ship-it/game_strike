@@ -2259,15 +2259,6 @@ app.patch('/api/admin/tickets/:ticketId', requireAdmin, async (req, res) => {
   }
 });
 
-app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
-  try {
-    const saved = await db.upsertGame(req.params.slug, req.body);
-    res.json(saved);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
 function resolvePublicGamesDir() {
   const candidates = [
     path.resolve(process.cwd(), '../public/games'),
@@ -2286,30 +2277,52 @@ function resolvePublicGamesDir() {
   return fallback;
 }
 
+function saveGamePosterFromDataUrl(slug, raw) {
+  const cleanSlug = String(slug || '')
+    .trim()
+    .toLowerCase();
+  if (!cleanSlug) throw new Error('Game slug required.');
+  const match = String(raw || '').match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) {
+    throw new Error('Upload a PNG, JPG, or WebP poster image.');
+  }
+  let ext = match[1].toLowerCase();
+  if (ext === 'jpeg') ext = 'jpg';
+  const buf = Buffer.from(match[2], 'base64');
+  if (buf.length > 5 * 1024 * 1024) {
+    throw new Error('Poster must be under 5 MB.');
+  }
+  const fileName = `${cleanSlug}-poster.${ext}`;
+  const filePath = path.join(resolvePublicGamesDir(), fileName);
+  fs.writeFileSync(filePath, buf);
+  return `/games/${fileName}`;
+}
+
+app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    const body = { ...(req.body || {}) };
+    const posterDataUrl = body.posterDataUrl || body.dataUrl;
+    delete body.posterDataUrl;
+    delete body.dataUrl;
+    if (posterDataUrl) {
+      body.imageUrl = saveGamePosterFromDataUrl(slug, posterDataUrl);
+    }
+    const saved = await db.upsertGame(slug, { ...body, slug });
+    res.json(saved);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 app.post('/api/admin/games/:slug/poster', requireAdmin, async (req, res) => {
   try {
     const slug = String(req.params.slug || '').trim().toLowerCase();
-    if (!slug) return res.status(400).json({ error: 'Game slug required.' });
-    const raw = String(req.body?.dataUrl || '');
-    const match = raw.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
-    if (!match) {
-      return res.status(400).json({ error: 'Upload a PNG, JPG, or WebP poster image.' });
-    }
-    let ext = match[1].toLowerCase();
-    if (ext === 'jpeg') ext = 'jpg';
-    const buf = Buffer.from(match[2], 'base64');
-    if (buf.length > 5 * 1024 * 1024) {
-      return res.status(400).json({ error: 'Poster must be under 5 MB.' });
-    }
-    const fileName = `${slug}-poster.${ext}`;
-    const filePath = path.join(resolvePublicGamesDir(), fileName);
-    fs.writeFileSync(filePath, buf);
-    const cacheBust = Date.now();
-    const imageUrl = `/games/${fileName}?v=${cacheBust}`;
-    const saved = await db.upsertGame(slug, { imageUrl: `/games/${fileName}` });
+    const imageUrl = saveGamePosterFromDataUrl(slug, req.body?.dataUrl);
+    const saved = await db.upsertGame(slug, { imageUrl });
     res.json({ imageUrl, game: saved });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(400).json({ error: err.message });
   }
 });
 

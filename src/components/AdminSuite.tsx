@@ -401,23 +401,26 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
         reader.onerror = () => reject(new Error('Could not read image.'));
         reader.readAsDataURL(file);
       });
-      const res = await apiFetch<{ imageUrl: string; game: any }>(
-        `/api/admin/games/${slug}/poster`,
-        { method: 'POST', body: JSON.stringify({ dataUrl }) },
+      const saved = await apiFetch<any>(
+        `/api/admin/games/${slug}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ ...editingGame, slug, posterDataUrl: dataUrl }),
+        },
         token
       );
-      setEditingGame((prev: any) =>
-        prev ? { ...prev, slug, imageUrl: res.game?.imageUrl || res.imageUrl.split('?')[0] } : prev
-      );
-      setGames((prev) =>
-        prev.map((g) =>
-          g.slug === slug ? { ...g, imageUrl: res.game?.imageUrl || res.imageUrl.split('?')[0] } : g
-        )
-      );
+      const nextUrl = saved?.imageUrl || '';
+      setEditingGame((prev: any) => (prev ? { ...prev, slug, imageUrl: nextUrl } : prev));
+      setGames((prev) => prev.map((g) => (g.slug === slug ? { ...g, imageUrl: nextUrl } : g)));
       setSaveBanner(`Poster updated for ${editingGame.name}.`);
       setTimeout(() => setSaveBanner(''), 3500);
     } catch (err: any) {
-      alert(err.message || 'Poster upload failed.');
+      const msg = err.message || 'Poster upload failed.';
+      alert(
+        msg.includes('404')
+          ? `${msg}\n\nRestart the API server (pm2 restart gamestrike-api or npm run dev in server/).`
+          : msg
+      );
     } finally {
       setPosterUploading(false);
       if (gamePosterInputRef.current) gamePosterInputRef.current.value = '';
@@ -1805,6 +1808,18 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     onChange={(e) => setEditingGame({ ...editingGame, name: e.target.value })}
                     required
                   />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">Game slug (poster file name)</label>
+                  <input
+                    className="field-input mono"
+                    readOnly
+                    value={gameSlugFromDraft(editingGame)}
+                    style={{ opacity: 0.85 }}
+                  />
+                  <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '4px 0 0' }}>
+                    Upload saves as /games/{gameSlugFromDraft(editingGame)}-poster.jpg
+                  </p>
                 </div>
                 <div className="field-group">
                   <label className="field-label">Lobby poster (Games page card)</label>
