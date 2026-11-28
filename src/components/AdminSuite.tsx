@@ -1863,7 +1863,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 8px' }}>
                       No poster yet — upload below or paste a URL.
                     </p>
-                  )}
+                  ) : null}
                   <input
                     className="field-input mono"
                     placeholder="Set automatically after upload"
