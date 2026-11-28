@@ -83,6 +83,7 @@ export interface GameItem {
   initials: string;
   imageUrl?: string;
   downloadUrl: string;
+  playerLink?: string;
   featured?: boolean;
 }
 

@@ -1670,6 +1670,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                   initials: 'GS',
                   imageUrl: '',
                   downloadUrl: '',
+                  playerLink: '',
                   accentFrom: '#2563EB',
                   accentTo: '#06B6D4',
                   enabled: true,
@@ -1896,6 +1897,19 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     value={editingGame.downloadUrl || ''}
                     onChange={(e) => setEditingGame({ ...editingGame, downloadUrl: e.target.value })}
                   />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">Player link (web play)</label>
+                  <input
+                    className="field-input"
+                    placeholder="https://play.example.com — chat sends this for “game link”"
+                    value={editingGame.playerLink || ''}
+                    onChange={(e) => setEditingGame({ ...editingGame, playerLink: e.target.value })}
+                  />
+                  <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '4px 0 0' }}>
+                    Support auto-replies with this URL when players ask for a game link. App download is only sent if they ask
+                    to download/install.
+                  </p>
                 </div>
                 <div className="field-group">
                   <label className="field-label">API Base URL</label>

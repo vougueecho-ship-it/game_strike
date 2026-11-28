@@ -14,6 +14,8 @@ const gameSchema = new mongoose.Schema(
     initials: { type: String, default: 'GS' },
     imageUrl: { type: String, default: '' },
     downloadUrl: { type: String, default: '#' },
+    /** Web / H5 player portal — chat sends this when they ask for a "game link". */
+    playerLink: { type: String, default: '' },
     enabled: { type: Boolean, default: true },
     // Pluggable Game Provider API Config
     apiConfig: {
