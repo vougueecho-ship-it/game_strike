@@ -1783,7 +1783,13 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
           )}
 
           {editingGame && (
-            <div style={{ position: 'fixed', inset: 0, background: 'rgba(11,17,32,0.6)', display: 'grid', placeItems: 'center', zIndex: 80, padding: 20 }}>
+            <div
+              className="admin-form-modal-backdrop"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setEditingGame(null);
+              }}
+              role="presentation"
+            >
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1794,8 +1800,8 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                   editingGame.initials = (editingGame.name || 'GS').slice(0, 2).toUpperCase();
                   handleSaveGameApi(e);
                 }}
-                className="wallet-panel"
-                style={{ width: '100%', maxWidth: 460 }}
+                className="wallet-panel admin-form-modal-panel"
+                onClick={(e) => e.stopPropagation()}
               >
                 <h3 style={{ fontFamily: 'var(--font-display)', marginBottom: 14 }}>
                   {editingGame.slug ? `Plug Game API — ${editingGame.name}` : 'Add New API-Connected Game'}
@@ -2092,7 +2098,13 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
           </div>
 
           {editingGateway && (
-            <div style={{ position: 'fixed', inset: 0, background: 'rgba(11,17,32,0.72)', display: 'grid', placeItems: 'center', zIndex: 80, padding: 20 }}>
+            <div
+              className="admin-form-modal-backdrop admin-form-modal-backdrop--dark"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setEditingGateway(null);
+              }}
+              role="presentation"
+            >
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -2103,8 +2115,9 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                   }
                   handleSaveGatewayApi(e);
                 }}
-                className="wallet-panel"
-                style={{ width: '100%', maxWidth: 480, maxHeight: '90vh', overflow: 'auto' }}
+                className="wallet-panel admin-form-modal-panel"
+                style={{ maxWidth: 480 }}
+                onClick={(e) => e.stopPropagation()}
               >
                 <h3 style={{ fontFamily: 'var(--font-display)', marginBottom: 14 }}>
                   {editingGateway.slug ? `Edit — ${editingGateway.name}` : 'Add Manual Payment'}
