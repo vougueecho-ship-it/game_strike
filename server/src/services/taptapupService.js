@@ -27,7 +27,7 @@ export const TAPTAPUP_PRODUCTS = {
   card: Number(process.env.TAPTAPUP_PRODUCT_CARD || 351844),
   credit: Number(process.env.TAPTAPUP_PRODUCT_CREDIT || 662202),
   paypal: Number(process.env.TAPTAPUP_PRODUCT_PAYPAL || 378917),
-  chime: Number(process.env.TAPTAPUP_PRODUCT_CHIME || 346720),
+  chime: Number(process.env.TAPTAPUP_PRODUCT_CHIME || 346728),
   btc: Number(process.env.TAPTAPUP_PRODUCT_BTC || 351854),
   default: Number(process.env.TAPTAPUP_PRODUCT_DEFAULT || process.env.TAPTAPUP_PRODUCT_CASHAPP || 351867),
 };
