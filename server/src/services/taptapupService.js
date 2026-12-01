@@ -6,6 +6,27 @@ function apiBase() {
   return String(process.env.TAPTAPUP_API_BASE || DEFAULT_BASE).replace(/\/$/, '');
 }
 
+export function isTapTapUpSandbox() {
+  if (String(process.env.TAPTAPUP_SANDBOX_MODE || '').toLowerCase() === 'true') return true;
+  return apiBase().includes('taptapup.xyz');
+}
+
+/** Turn TapTapUp 422 amount errors into player-friendly text (docs: Product amount conditions). */
+export function formatTapTapUpError(message, fallback = 'TapTapUp checkout failed.') {
+  const text = String(message || '').trim();
+  if (!text) return fallback;
+  if (/not available.*Please choose/i.test(text)) {
+    return `${text} Tip: use an exact allowed dollar amount for this payment method.`;
+  }
+  if (/product not found/i.test(text)) {
+    return `${text} Check TAPTAPUP_PRODUCT_* IDs in server .env (sandbox IDs differ from live).`;
+  }
+  if (/not available for purchase/i.test(text)) {
+    return `${text} This method may be live-only — disable it in sandbox or contact TapTapUp.`;
+  }
+  return text;
+}
+
 function merchantId() {
   const id = process.env.TAPTAPUP_MERCHANT_ID || '';
   if (!id) throw new Error('TapTapUp merchant ID (TAPTAPUP_MERCHANT_ID) is not configured.');
@@ -22,43 +43,83 @@ function webhookSecret() {
   return process.env.TAPTAPUP_WEBHOOK_SECRET || '';
 }
 
+function envProduct(key, fallback) {
+  const raw = process.env[key];
+  if (raw !== undefined && raw !== '') return Number(raw);
+  return fallback;
+}
+
 export const TAPTAPUP_PRODUCTS = {
-  cashapp: Number(process.env.TAPTAPUP_PRODUCT_CASHAPP || 351867),
-  card: Number(process.env.TAPTAPUP_PRODUCT_CARD || 351844),
-  credit: Number(process.env.TAPTAPUP_PRODUCT_CREDIT || 662202),
-  paypal: Number(process.env.TAPTAPUP_PRODUCT_PAYPAL || 378917),
-  chime: Number(process.env.TAPTAPUP_PRODUCT_CHIME || 346728),
-  btc: Number(process.env.TAPTAPUP_PRODUCT_BTC || 351854),
-  default: Number(process.env.TAPTAPUP_PRODUCT_DEFAULT || process.env.TAPTAPUP_PRODUCT_CASHAPP || 351867),
+  cashapp: envProduct('TAPTAPUP_PRODUCT_CASHAPP', 351867),
+  card: envProduct('TAPTAPUP_PRODUCT_CARD', 351844),
+  credit: envProduct(
+    'TAPTAPUP_PRODUCT_CREDIT',
+    isTapTapUpSandbox() ? envProduct('TAPTAPUP_PRODUCT_CARD', 351844) : 662202
+  ),
+  paypal: envProduct('TAPTAPUP_PRODUCT_PAYPAL', 378917),
+  chime: envProduct('TAPTAPUP_PRODUCT_CHIME', isTapTapUpSandbox() ? 346720 : 346728),
+  btc: envProduct('TAPTAPUP_PRODUCT_BTC', 351854),
+  default: envProduct('TAPTAPUP_PRODUCT_DEFAULT', envProduct('TAPTAPUP_PRODUCT_CASHAPP', 351867)),
 };
 
-/** Map GameStrike gateway slug → TapTapUp product + optional wallet provider. */
-export function resolveTapTapUpProduct(methodSlug) {
-  const slug = String(methodSlug || '').toLowerCase();
-  if (slug.includes('cashapp') || slug === 'cashapp') {
-    return { productId: TAPTAPUP_PRODUCTS.cashapp };
+/** Per-gateway TapTapUp product (slug must match Mongo PaymentGateway.slug). */
+export function tapTapUpConfigForGatewaySlug(slug) {
+  const key = String(slug || '').toLowerCase();
+  if (key === 'cashapp') return { productId: TAPTAPUP_PRODUCTS.cashapp };
+  if (key === 'applepay') {
+    return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'applepay' };
   }
-  if (slug === 'googlepay' || slug.includes('googlepay')) {
+  if (key === 'googlepay') {
     return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'googlepay' };
   }
-  if (slug === 'applepay' || slug.includes('applepay') || slug.includes('apple')) {
+  if (key === 'credit') {
+    let productId = TAPTAPUP_PRODUCTS.credit;
+    // Docs list 662202; sandbox initiate often needs card product 351844 until live.
+    if (isTapTapUpSandbox() && productId === 662202) {
+      productId = TAPTAPUP_PRODUCTS.card;
+    }
+    return { productId };
+  }
+  if (key === 'paypal') return { productId: TAPTAPUP_PRODUCTS.paypal };
+  if (key === 'chime-instant' || key === 'chimeinstant') {
+    let productId = TAPTAPUP_PRODUCTS.chime;
+    if (isTapTapUpSandbox() && productId === 346728) productId = 346720;
+    return { productId };
+  }
+  if (key === 'wallet') return { productId: TAPTAPUP_PRODUCTS.btc };
+  if (key.includes('coinbase')) {
     return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'applepay' };
   }
-  if (slug === 'credit' || slug.includes('debit') || slug.includes('creditcard')) {
-    return { productId: TAPTAPUP_PRODUCTS.credit };
+  return null;
+}
+
+/** Map gateway row or slug → TapTapUp product + optional wallet provider. */
+export function resolveTapTapUpProduct(methodSlug, gatewayDoc) {
+  const gwId = Number(gatewayDoc?.apiConfig?.taptapupProductId);
+  if (gwId > 0) {
+    const paymentProvider = gatewayDoc.apiConfig.taptapupPaymentProvider || undefined;
+    return { productId: gwId, paymentProvider: paymentProvider || undefined };
   }
-  if (slug.includes('coinbase')) {
+
+  const slug = String(gatewayDoc?.slug || methodSlug || '').toLowerCase();
+  const exact = tapTapUpConfigForGatewaySlug(slug);
+  if (exact) return exact;
+
+  if (slug.includes('cashapp')) return { productId: TAPTAPUP_PRODUCTS.cashapp };
+  if (slug.includes('googlepay')) {
+    return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'googlepay' };
+  }
+  if (slug.includes('applepay') || slug.includes('apple')) {
     return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'applepay' };
   }
-  if (slug.includes('wallet') || slug.includes('btc') || slug.includes('crypto') || slug === 'wallet') {
-    return { productId: TAPTAPUP_PRODUCTS.btc };
+  if (slug.includes('credit') || slug.includes('debit')) {
+    return tapTapUpConfigForGatewaySlug('credit') || { productId: TAPTAPUP_PRODUCTS.credit };
   }
-  if (slug.includes('paypal')) {
-    return { productId: TAPTAPUP_PRODUCTS.paypal };
+  if (slug.includes('paypal')) return { productId: TAPTAPUP_PRODUCTS.paypal };
+  if (slug.includes('chime-instant') || slug === 'chimeinstant') {
+    return tapTapUpConfigForGatewaySlug('chime-instant');
   }
-  if (slug === 'chime-instant' || slug === 'chimeinstant' || slug.includes('chime-instant')) {
-    return { productId: TAPTAPUP_PRODUCTS.chime };
-  }
+  if (slug.includes('wallet') || slug.includes('btc')) return { productId: TAPTAPUP_PRODUCTS.btc };
   return { productId: TAPTAPUP_PRODUCTS.default };
 }
 
@@ -84,7 +145,7 @@ async function signedPost(path, payload) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = data?.data?.message || data?.message || `TapTapUp API error (${res.status})`;
-    const err = new Error(msg);
+    const err = new Error(formatTapTapUpError(msg));
     err.code = data?.data?.error || 'taptapup_error';
     err.status = res.status;
     throw err;

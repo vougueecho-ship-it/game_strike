@@ -200,7 +200,7 @@ const SEED_GATEWAYS = [
     handle: 'TapTapUp — Chime Checkout',
     badge: 'Chime Auto',
     eta: 'Instant Auto',
-    minAmount: 2,
+    minAmount: 20,
     maxAmount: 500,
     fee: 'Auto Settlement',
     supportsDeposit: true,
@@ -547,6 +547,54 @@ async function migrateLegacyCashTapGateways() {
   }
 }
 
+function taptapUpProductFieldsForSlug(slug) {
+  const sandbox = String(process.env.TAPTAPUP_API_BASE || '').includes('taptapup.xyz');
+  const cashapp = Number(process.env.TAPTAPUP_PRODUCT_CASHAPP || 351867);
+  const card = Number(process.env.TAPTAPUP_PRODUCT_CARD || 351844);
+  let credit = Number(process.env.TAPTAPUP_PRODUCT_CREDIT || 662202);
+  if (sandbox && credit === 662202) credit = card;
+  const paypal = Number(process.env.TAPTAPUP_PRODUCT_PAYPAL || 378917);
+  let chime = Number(process.env.TAPTAPUP_PRODUCT_CHIME || (sandbox ? 346720 : 346728));
+  if (sandbox && chime === 346728) chime = 346720;
+  const btc = Number(process.env.TAPTAPUP_PRODUCT_BTC || 351854);
+  const map = {
+    cashapp: { taptapupProductId: cashapp, taptapupPaymentProvider: '' },
+    applepay: { taptapupProductId: card, taptapupPaymentProvider: 'applepay' },
+    googlepay: { taptapupProductId: card, taptapupPaymentProvider: 'googlepay' },
+    credit: { taptapupProductId: credit, taptapupPaymentProvider: '' },
+    paypal: { taptapupProductId: paypal, taptapupPaymentProvider: '' },
+    'chime-instant': { taptapupProductId: chime, taptapupPaymentProvider: '' },
+    wallet: { taptapupProductId: btc, taptapupPaymentProvider: '' },
+  };
+  return map[String(slug || '').toLowerCase()] || null;
+}
+
+async function syncTapTapUpGatewayProducts() {
+  if (!useMongo) return;
+  const slugs = ['cashapp', 'applepay', 'googlepay', 'credit', 'paypal', 'chime-instant', 'wallet'];
+  for (const slug of slugs) {
+    const fields = taptapUpProductFieldsForSlug(slug);
+    if (!fields) continue;
+    await PaymentGateway.updateOne(
+      { slug },
+      {
+        $set: {
+          'apiConfig.provider': 'taptapup',
+          'apiConfig.isConnected': true,
+          'apiConfig.taptapupProductId': fields.taptapupProductId,
+          'apiConfig.taptapupPaymentProvider': fields.taptapupPaymentProvider,
+        },
+      }
+    );
+  }
+  const sandbox =
+    String(process.env.TAPTAPUP_SANDBOX_MODE || '').toLowerCase() === 'true' ||
+    String(process.env.TAPTAPUP_API_BASE || '').includes('taptapup.xyz');
+  if (sandbox) {
+    await PaymentGateway.updateOne({ slug: 'paypal' }, { $set: { enabled: false } });
+  }
+}
+
 /** Ensure each TapTapUp product has its own gateway row; hide legacy bundled methods. */
 async function ensureIndividualTapTapUpGateways() {
   if (!useMongo) return;
@@ -559,6 +607,8 @@ async function ensureIndividualTapTapUpGateways() {
     { slug: { $in: ['taptapup', 'coinbase'] } },
     { $set: { supportsDeposit: false, enabled: false } }
   );
+
+  await syncTapTapUpGatewayProducts();
 
   const chimeRow = await PaymentGateway.findOne({ slug: 'chime' }).lean();
   if (chimeRow && String(chimeRow.apiConfig?.provider || '').toLowerCase() === 'taptapup') {

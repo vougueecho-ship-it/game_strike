@@ -24,6 +24,8 @@ const paymentGatewaySchema = new mongoose.Schema(
       apiKey: { type: String, default: '' },
       webhookSecret: { type: String, default: '' },
       isConnected: { type: Boolean, default: false },
+      taptapupProductId: { type: Number, default: 0 },
+      taptapupPaymentProvider: { type: String, default: '' },
     },
   },
   { timestamps: true }

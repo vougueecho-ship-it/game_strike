@@ -1328,8 +1328,14 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
         )}
         {d.amount !== undefined && (
           <div className="receipt-row">
-            <span style={{ color: 'var(--text-muted)' }}>Amount</span>
+            <span style={{ color: 'var(--text-muted)' }}>You pay</span>
             <strong className="mono" style={{ color: 'var(--gs-emerald)' }}>${d.amount}</strong>
+          </div>
+        )}
+        {d.totalCredit !== undefined && Number(d.totalCredit) > Number(d.amount) && (
+          <div className="receipt-row">
+            <span style={{ color: 'var(--text-muted)' }}>Game credit</span>
+            <strong className="mono" style={{ color: '#ffd166' }}>${d.totalCredit}</strong>
           </div>
         )}
         {d.method && (
@@ -1341,7 +1347,29 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
         {d.sessionId && (
           <div className="receipt-row">
             <span style={{ color: 'var(--text-muted)' }}>Session</span>
-            <strong className="mono" style={{ fontSize: '0.74rem' }}>{d.sessionId}</strong>
+            <div style={{ display: 'inline-flex', alignItems: 'flex-start', justifyContent: 'flex-end', gap: 6 }}>
+              <strong
+                className="mono"
+                style={{ fontSize: '0.74rem' }}
+                title={d.sessionId}
+              >
+                {d.sessionId.length > 24
+                  ? `${d.sessionId.slice(0, 10)}…${d.sessionId.slice(-8)}`
+                  : d.sessionId}
+              </strong>
+              <button
+                type="button"
+                className="msg-act-btn"
+                title="Copy session ID"
+                onClick={() => copyField('session', d.sessionId!)}
+              >
+                {copiedKey === 'session' ? (
+                  <CheckCircle2 size={12} color="#22c55e" />
+                ) : (
+                  <Copy size={12} />
+                )}
+              </button>
+            </div>
           </div>
         )}
         {d.loginId && (

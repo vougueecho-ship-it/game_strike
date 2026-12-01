@@ -29,6 +29,7 @@ import {
   getTapTapUpStatus,
   initiateTapTapUpPayment,
   resolveTapTapUpProduct,
+  isTapTapUpSandbox,
   verifyTapTapUpToken,
   verifyTapTapUpWebhook,
 } from './services/taptapupService.js';
@@ -1119,9 +1120,11 @@ function publicMethodName(gateway) {
 
 app.get('/api/gateways', async (_req, res) => {
   const gateways = await db.listGateways();
+  const hidePaypalSandbox = isTapTapUpSandbox() && process.env.TAPTAPUP_HIDE_PAYPAL !== 'false';
   res.json(
     gateways
       .filter((g) => g.enabled !== false)
+      .filter((g) => !(hidePaypalSandbox && String(g.slug || '').toLowerCase() === 'paypal'))
       .map(({ apiConfig, badge, ...rest }) => {
         const slug = String(rest.slug || '').toLowerCase();
         const id = slug === 'cashtap' ? 'taptapup' : rest.slug;
@@ -1522,7 +1525,11 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
     const returnUrl = `${appBase}/#/chat?deposit=success&ticket=${ticketId}`;
     const webhookUrl = `${appBase}/api/webhooks/taptapup`;
     const gatewaySlug = gw?.slug || gatewayMethod;
-    const { productId, paymentProvider } = resolveTapTapUpProduct(gatewaySlug);
+    const { productId, paymentProvider } = resolveTapTapUpProduct(gatewaySlug, gw);
+    console.log(
+      `[TapTapUp] deposit ${ticketId} method=${gatewayMethod} slug=${gatewaySlug} product=${productId}` +
+        (paymentProvider ? ` provider=${paymentProvider}` : '')
+    );
     const customerEmail = String(user?.contact || '').includes('@')
       ? user.contact
       : `player+${String(req.auth.id).slice(-8)}@gamestrike.io`;
@@ -1564,16 +1571,23 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
       threadId: 'concierge',
       sender: 'agent',
       agentName: 'GameStrike Auto-Cashier',
-      text: `TapTapUp checkout is ready for Ticket ${ticketId}!\nDeposit: $${numericAmount.toFixed(2)} + **${bonusType} (${bonusPercent}% = $${bonusAmount.toFixed(2)})** = **$${totalCredit.toFixed(2)} Total Load** on ${game}${resolvedGameUser ? ` (${resolvedGameUser})` : ''}.`,
+      text:
+        `TapTapUp checkout is ready for Ticket ${ticketId}!\nPay **$${numericAmount.toFixed(2)}** via ${ticket.method} + **${bonusType} (${bonusPercent}% = $${bonusAmount.toFixed(2)})** game credit = **$${totalCredit.toFixed(2)} total load** on ${game}${resolvedGameUser ? ` (${resolvedGameUser})` : ''}.` +
+        (isTapTapUpSandbox() && ['applepay', 'googlepay', 'credit'].includes(String(gatewaySlug || '').toLowerCase())
+          ? '\n\n_Note: TapTapUp **sandbox** may show a Cash App QR (FuturePay) even for Apple/Google Pay — that is their test rail. Live credentials usually open the correct wallet._'
+          : ''),
       card: 'ticket-receipt',
       cardData: {
         ticketId,
         ticketType: 'deposit',
         game,
-        amount: totalCredit,
+        amount: numericAmount,
+        totalCredit,
         method: ticket.method,
         checkoutUrl: session.redirectUrl || session.url,
         sessionId: session.token || session.id,
+        taptapupProductId: productId,
+        taptapupPaymentProvider: paymentProvider || '',
       },
     });
 
