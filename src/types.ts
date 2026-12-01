@@ -104,6 +104,9 @@ export interface PaymentGateway {
   instructions?: string;
   enabled?: boolean;
   apiConnected?: boolean;
+  /** TapTapUp docs: allowed quick-pick amounts for this method */
+  tapTapUpQuickAmounts?: number[];
+  tapTapUpAmountNote?: string;
 }
 
 export interface TicketItem {

@@ -99,6 +99,9 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
 
   const depositGateways = filterDepositGateways(gateways);
 
+  const tapTapUpAmountPicks = (gw?: PaymentGateway | null) =>
+    gw?.tapTapUpQuickAmounts?.length ? gw.tapTapUpQuickAmounts : [20, 25, 50, 100];
+
   const [methodId, setMethodId] = useState(
     preselectedPay?.id || defaultDepositGatewayId(gateways)
   );
@@ -257,7 +260,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
         <div className="field-group" style={{ marginBottom: 10 }}>
           <label className="field-label">Amount (USD)</label>
           <div className="amount-grid">
-            {[10, 20, 50, 100].map((val) => (
+            {tapTapUpAmountPicks(selectedGateway).map((val) => (
               <button
                 key={val}
                 type="button"
@@ -273,12 +276,18 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
             className="field-input mono"
             style={{ padding: '8px 10px', fontSize: '0.84rem' }}
             type="number"
-            step="0.5"
-            min={0.5}
+            step={1}
+            min={selectedGateway?.minAmount || 1}
+            max={selectedGateway?.maxAmount || 500}
             value={amount}
-            onChange={(e) => setAmount(Number(e.target.value) || 1)}
+            onChange={(e) => setAmount(Math.round(Number(e.target.value) || 1))}
             disabled={submitted}
           />
+          {isAutoCheckoutGateway(selectedGateway?.id) && selectedGateway?.tapTapUpAmountNote && (
+            <p style={{ margin: '6px 0 0', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              TapTapUp: {selectedGateway.tapTapUpAmountNote} Only listed dollar amounts are accepted (e.g. $20 or $25, not $24).
+            </p>
+          )}
         </div>
 
         {/* Live Welcome / Regular Bonus Calculation Preview */}
@@ -864,7 +873,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
           <div className="field-group" style={{ marginBottom: 10 }}>
             <label className="field-label">Amount (USD)</label>
             <div className="amount-grid">
-              {[10, 20, 50, 100].map((val) => (
+              {tapTapUpAmountPicks(curGw).map((val) => (
                 <button
                   key={val}
                   type="button"
@@ -880,12 +889,18 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
               className="field-input mono"
               style={{ padding: '8px 10px', fontSize: '0.84rem' }}
               type="number"
-              step="0.5"
-              min={curGw.minAmount || 0.5}
+              step={1}
+              min={curGw?.minAmount || 1}
+              max={curGw?.maxAmount || 500}
               value={amount}
-              onChange={(e) => setAmount(Number(e.target.value) || 1)}
+              onChange={(e) => setAmount(Math.round(Number(e.target.value) || 1))}
               disabled={submitted}
             />
+            {isAutoCheckoutGateway(curGw?.id) && curGw?.tapTapUpAmountNote && (
+              <p style={{ margin: '6px 0 0', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                TapTapUp: {curGw.tapTapUpAmountNote} Only allowed tier amounts (e.g. $20 or $25, not $24).
+              </p>
+            )}
           </div>
 
           {/* Live Bonus Preview */}

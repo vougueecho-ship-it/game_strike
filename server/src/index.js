@@ -33,6 +33,7 @@ import {
   verifyTapTapUpToken,
   verifyTapTapUpWebhook,
 } from './services/taptapupService.js';
+import { amountRuleMetaForSlug, normalizeTapTapUpAmount } from './services/taptapupAmountRules.js';
 import { createWithdrawalPayout } from './services/paymentGatewayService.js';
 import { sendFreeplayTaskEmail, sendOtpEmail, sendSupportReplyEmail } from './services/emailService.js';
 import {
@@ -1128,6 +1129,12 @@ app.get('/api/gateways', async (_req, res) => {
       .map(({ apiConfig, badge, ...rest }) => {
         const slug = String(rest.slug || '').toLowerCase();
         const id = slug === 'cashtap' ? 'taptapup' : rest.slug;
+        const isTap =
+          String(apiConfig?.provider || '').toLowerCase() === 'taptapup' ||
+          ['cashapp', 'applepay', 'googlepay', 'credit', 'paypal', 'chime-instant', 'wallet'].includes(
+            slug
+          );
+        const amtMeta = isTap ? amountRuleMetaForSlug(id) : null;
         return {
           ...rest,
           slug: id,
@@ -1135,6 +1142,14 @@ app.get('/api/gateways', async (_req, res) => {
           name: publicMethodName({ ...rest, slug: id }),
           handle: String(rest.handle || '').replace(/\bcash\s*tap\b/gi, 'TapTapUp'),
           badge: '',
+          ...(amtMeta
+            ? {
+                minAmount: amtMeta.min,
+                maxAmount: amtMeta.max,
+                tapTapUpQuickAmounts: amtMeta.quickPick,
+                tapTapUpAmountNote: amtMeta.chargeNote,
+              }
+            : {}),
         };
       })
   );
@@ -1445,6 +1460,14 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
       !isTapTapUpAuto &&
       (gw?.apiConfig?.provider === 'manual' ||
         (gw && !gw.apiConfig?.isConnected && !API_GATEWAY_SLUGS.has(String(gw.slug || '').toLowerCase())));
+
+    if (isTapTapUpAuto) {
+      const amountCheck = normalizeTapTapUpAmount(gw?.slug || gatewayMethod, numericAmount);
+      if (!amountCheck.ok) {
+        if (welcomeLocked) await db.releaseWelcomeBonus(user._id);
+        return res.status(400).json({ error: amountCheck.message });
+      }
+    }
 
     if (isManual) {
       if (!receiptScreenshotUrl) {
