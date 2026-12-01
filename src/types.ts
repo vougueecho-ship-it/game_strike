@@ -172,6 +172,10 @@ export interface ChatMessage {
     handle?: string;
     checkoutUrl?: string;
     sessionId?: string;
+    /** Deposit pay amount + bonus → total game credit (ticket-receipt). */
+    totalCredit?: number;
+    taptapupProductId?: number;
+    taptapupPaymentProvider?: string;
     loginId?: string;
     tempPass?: string;
     preselectedGame?: string;
