@@ -36,27 +36,46 @@ function isJuwa20(apiConfig = {}) {
   return provider === 'juwa20' || provider === 'juwa2' || base.includes('juwa2');
 }
 
+function isVegasSweep(apiConfig = {}) {
+  const provider = String(apiConfig.provider || '').toLowerCase();
+  const base = String(apiConfig.baseUrl || '').toLowerCase();
+  return (
+    provider === 'vegassweep' ||
+    provider === 'vegas_sweep' ||
+    provider === 'vegas-sweep' ||
+    base.includes('vegassweep') ||
+    base.includes('vegas-sweep')
+  );
+}
+
 function resolveJuwaConfig(apiConfig = {}) {
   const isVault =
     apiConfig.provider === 'gamevault999' ||
     String(apiConfig.baseUrl || '').includes('gamevault999');
   const isJ2 = isJuwa20(apiConfig);
+  const isVegas = isVegasSweep(apiConfig);
 
   const envBase = isVault
     ? process.env.GAMEVAULT_BASE_URL || 'https://apius.gamevault999.com'
     : isJ2
       ? process.env.JUWA2_BASE_URL || ''
-      : process.env.JUWA_BASE_URL || DEFAULT_JUWA_BASE_URL;
+      : isVegas
+        ? process.env.VEGAS_SWEEP_BASE_URL || ''
+        : process.env.JUWA_BASE_URL || DEFAULT_JUWA_BASE_URL;
   const envAgent = isVault
     ? process.env.GAMEVAULT_AGENT_ID
     : isJ2
       ? process.env.JUWA2_AGENT_ID
-      : process.env.JUWA_AGENT_ID;
+      : isVegas
+        ? process.env.VEGAS_SWEEP_AGENT_ID
+        : process.env.JUWA_AGENT_ID;
   const envSecret = isVault
     ? process.env.GAMEVAULT_SECRET_KEY
     : isJ2
       ? process.env.JUWA2_SECRET_KEY
-      : process.env.JUWA_SECRET_KEY;
+      : isVegas
+        ? process.env.VEGAS_SWEEP_SECRET_KEY
+        : process.env.JUWA_SECRET_KEY;
 
   const baseUrl = (apiConfig.baseUrl || envBase).replace(/\/$/, '');
   const agentId = String(apiConfig.agentId || envAgent || '').trim();
@@ -64,15 +83,31 @@ function resolveJuwaConfig(apiConfig = {}) {
     apiConfig.apiSecret || apiConfig.apiKey || envSecret || ''
   ).trim();
 
-  const label = isVault ? 'Game Vault 999' : isJ2 ? 'Juwa 2.0' : 'Juwa 777';
+  const label = isVault
+    ? 'Game Vault 999'
+    : isJ2
+      ? 'Juwa 2.0'
+      : isVegas
+        ? 'Vegas Sweep'
+        : 'Juwa 777';
   const envHint = isVault
     ? 'GAMEVAULT_AGENT_ID & GAMEVAULT_SECRET_KEY'
     : isJ2
       ? 'JUWA2_BASE_URL, JUWA2_AGENT_ID & JUWA2_SECRET_KEY'
-      : 'JUWA_AGENT_ID & JUWA_SECRET_KEY';
+      : isVegas
+        ? 'VEGAS_SWEEP_BASE_URL, VEGAS_SWEEP_AGENT_ID & VEGAS_SWEEP_SECRET_KEY'
+        : 'JUWA_AGENT_ID & JUWA_SECRET_KEY';
   if (!baseUrl) {
     throw new Error(
-      `${label} API base URL missing: set base URL in Admin → Games & APIs or ${isJ2 ? 'JUWA2_BASE_URL' : isVault ? 'GAMEVAULT_BASE_URL' : 'JUWA_BASE_URL'} in server/.env.`
+      `${label} API base URL missing: set base URL in Admin → Games & APIs or ${
+        isJ2
+          ? 'JUWA2_BASE_URL'
+          : isVault
+            ? 'GAMEVAULT_BASE_URL'
+            : isVegas
+              ? 'VEGAS_SWEEP_BASE_URL'
+              : 'JUWA_BASE_URL'
+      } in server/.env.`
     );
   }
   if (!agentId || !secretKey) {
@@ -80,7 +115,7 @@ function resolveJuwaConfig(apiConfig = {}) {
       `${label} credentials missing: set ${envHint} in server/.env or Admin Panel → Games & APIs.`
     );
   }
-  return { baseUrl, agentId, secretKey };
+  return { baseUrl, agentId, secretKey, label };
 }
 
 /**
@@ -98,7 +133,7 @@ function buildJuwaAuth(agentId, secretKey) {
 }
 
 async function callJuwaEndpoint(endpointPath, params = {}, apiConfig = {}) {
-  const { baseUrl, agentId, secretKey } = resolveJuwaConfig(apiConfig);
+  const { baseUrl, agentId, secretKey, label } = resolveJuwaConfig(apiConfig);
   const auth = buildJuwaAuth(agentId, secretKey);
 
   const endpoint = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
@@ -122,15 +157,15 @@ async function callJuwaEndpoint(endpointPath, params = {}, apiConfig = {}) {
 
   const json = await res.json().catch(() => null);
   if (!json) {
-    throw new Error(`Juwa API returned non-JSON response (HTTP ${res.status})`);
+    throw new Error(`${label} API returned non-JSON response (HTTP ${res.status})`);
   }
 
   if (Number(json.code) !== 0) {
     const desc =
       JUWA_STATUS_CODES[Number(json.code)] ||
       json.msg ||
-      `Juwa API error code ${json.code}`;
-    const err = new Error(`[Juwa Code ${json.code}] ${desc}`);
+      `${label} API error code ${json.code}`;
+    const err = new Error(`[${label} Code ${json.code}] ${desc}`);
     err.juwaCode = Number(json.code);
     throw err;
   }

@@ -2405,6 +2405,32 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
     if (posterDataUrl) {
       body.imageUrl = saveGamePosterFromDataUrl(slug, posterDataUrl);
     }
+    const isVegas =
+      slug === 'vegas-sweep' ||
+      String(body.name || '')
+        .toLowerCase()
+        .includes('vegas sweep');
+    if (isVegas) {
+      body.apiConfig = { ...(body.apiConfig || {}), provider: 'vegassweep' };
+      const secret =
+        body.apiConfig.apiSecret ||
+        body.apiConfig.apiKey ||
+        process.env.VEGAS_SWEEP_SECRET_KEY ||
+        '';
+      if (secret) body.apiConfig.apiSecret = secret;
+      const agent = body.apiConfig.agentId || process.env.VEGAS_SWEEP_AGENT_ID || '';
+      const base =
+        body.apiConfig.baseUrl ||
+        process.env.VEGAS_SWEEP_BASE_URL ||
+        'https://apius.lasvegassweeps.com';
+      body.apiConfig.agentId = String(agent);
+      body.apiConfig.baseUrl = String(base).replace(/\/$/, '');
+      if (body.apiConfig.isConnected !== false) {
+        body.apiConfig.isConnected = Boolean(
+          body.apiConfig.baseUrl && body.apiConfig.agentId && secret
+        );
+      }
+    }
     const saved = await db.upsertGame(slug, { ...body, slug });
     res.json(saved);
   } catch (err) {
@@ -2433,7 +2459,7 @@ app.delete('/api/admin/games/:slug', requireAdmin, async (req, res) => {
 });
 
 // =========================================================
-// LIVE GAME API OPERATIONS (JUWA 777 & PLUGGED GAME APIs)
+// LIVE GAME API OPERATIONS (Juwa, Game Vault, Vegas Sweep & plugged game APIs)
 // =========================================================
 app.get('/api/admin/games/:slug/agent-balance', requireAdmin, async (req, res) => {
   try {

@@ -1929,29 +1929,35 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                   />
                 </div>
                 <div className="field-group">
-                  <label className="field-label">API Key</label>
+                  <label className="field-label">Agent ID</label>
                   <input
                     className="field-input mono"
-                    placeholder="sk_live_..."
-                    value={editingGame.apiConfig?.apiKey || ''}
-                    onChange={(e) =>
-                      setEditingGame({
-                        ...editingGame,
-                        apiConfig: { ...editingGame.apiConfig, apiKey: e.target.value },
-                      })
-                    }
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label">Agent ID / Secret</label>
-                  <input
-                    className="field-input mono"
-                    placeholder="agent_12345"
+                    placeholder="200398"
                     value={editingGame.apiConfig?.agentId || ''}
                     onChange={(e) =>
                       setEditingGame({
                         ...editingGame,
                         apiConfig: { ...editingGame.apiConfig, agentId: e.target.value },
+                      })
+                    }
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">API Secret (MD5 key)</label>
+                  <input
+                    className="field-input mono"
+                    type="password"
+                    autoComplete="off"
+                    placeholder="32-char secret from agent panel"
+                    value={editingGame.apiConfig?.apiSecret || editingGame.apiConfig?.apiKey || ''}
+                    onChange={(e) =>
+                      setEditingGame({
+                        ...editingGame,
+                        apiConfig: {
+                          ...editingGame.apiConfig,
+                          apiSecret: e.target.value,
+                          apiKey: e.target.value,
+                        },
                       })
                     }
                   />

@@ -84,6 +84,33 @@ const SEED_GAMES = [
       isConnected: true,
     },
   },
+  {
+    slug: 'vegas-sweep',
+    name: 'Vegas Sweep',
+    tag: 'Official API',
+    category: 'Hot',
+    platforms: ['iOS', 'Android'],
+    minDeposit: 5,
+    playersOnline: 0,
+    accentFrom: '#B91C1C',
+    accentTo: '#F59E0B',
+    initials: 'VS',
+    imageUrl: '',
+    downloadUrl: process.env.VEGAS_SWEEP_DOWNLOAD_URL || 'https://m.lasvegassweeps.com',
+    enabled: true,
+    apiConfig: {
+      provider: 'vegassweep',
+      baseUrl: process.env.VEGAS_SWEEP_BASE_URL || '',
+      apiKey: '',
+      apiSecret: '',
+      agentId: process.env.VEGAS_SWEEP_AGENT_ID || '',
+      isConnected: Boolean(
+        process.env.VEGAS_SWEEP_BASE_URL &&
+          process.env.VEGAS_SWEEP_AGENT_ID &&
+          process.env.VEGAS_SWEEP_SECRET_KEY
+      ),
+    },
+  },
 ];
 
 // TapTapUp automated checkout (https://taptapup.com/developers/docs/)
@@ -486,9 +513,39 @@ async function seedInitialData() {
     }
     await migrateLegacyCashTapGateways();
     await ensureIndividualTapTapUpGateways();
+    await ensureVegasSweepGameConfig();
     return;
   }
   throw new Error('MongoDB is required. Local JSON storage is disabled.');
+}
+
+/** Upsert Vegas Sweep catalog row and sync API fields from server/.env when set. */
+async function ensureVegasSweepGameConfig() {
+  if (!useMongo) return;
+
+  const seed = SEED_GAMES.find((g) => g.slug === 'vegas-sweep');
+  if (!seed) return;
+
+  await Game.updateOne({ slug: 'vegas-sweep' }, { $setOnInsert: seed }, { upsert: true });
+
+  const base = (process.env.VEGAS_SWEEP_BASE_URL || '').trim();
+  const agent = (process.env.VEGAS_SWEEP_AGENT_ID || '').trim();
+  const secret = (process.env.VEGAS_SWEEP_SECRET_KEY || '').trim();
+  const download = (process.env.VEGAS_SWEEP_DOWNLOAD_URL || '').trim();
+
+  const patch = { 'apiConfig.provider': 'vegassweep' };
+  if (base) patch['apiConfig.baseUrl'] = base.replace(/\/$/, '');
+  if (agent) patch['apiConfig.agentId'] = agent;
+  if (secret) patch['apiConfig.apiSecret'] = secret;
+  if (download) patch.downloadUrl = download;
+  if (base && agent && secret) {
+    patch['apiConfig.isConnected'] = true;
+    patch.enabled = true;
+  }
+
+  if (Object.keys(patch).length) {
+    await Game.updateOne({ slug: 'vegas-sweep' }, { $set: patch });
+  }
 }
 
 /** One-time style migration: old CashTap slug/names → TapTapUp (runs safely on every boot). */
