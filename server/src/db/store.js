@@ -604,16 +604,24 @@ async function migrateLegacyCashTapGateways() {
   }
 }
 
+function envTapTapUpProduct(name, sandboxDefault, liveDefault) {
+  const raw = process.env[name];
+  if (raw === '' || raw === '0') return 0;
+  if (raw != null && String(raw).trim() !== '') return Number(raw);
+  const sandbox = String(process.env.TAPTAPUP_API_BASE || '').includes('taptapup.xyz');
+  return Number(sandbox ? sandboxDefault : liveDefault);
+}
+
 function taptapUpProductFieldsForSlug(slug) {
   const sandbox = String(process.env.TAPTAPUP_API_BASE || '').includes('taptapup.xyz');
-  const cashapp = Number(process.env.TAPTAPUP_PRODUCT_CASHAPP || 351867);
-  const card = Number(process.env.TAPTAPUP_PRODUCT_CARD || 351844);
-  let credit = Number(process.env.TAPTAPUP_PRODUCT_CREDIT || 662202);
-  if (sandbox && credit === 662202) credit = card;
-  const paypal = Number(process.env.TAPTAPUP_PRODUCT_PAYPAL || 378917);
-  let chime = Number(process.env.TAPTAPUP_PRODUCT_CHIME || (sandbox ? 346720 : 346728));
+  const cashapp = envTapTapUpProduct('TAPTAPUP_PRODUCT_CASHAPP', 351867, 0);
+  const card = envTapTapUpProduct('TAPTAPUP_PRODUCT_CARD', 351844, 0);
+  let credit = envTapTapUpProduct('TAPTAPUP_PRODUCT_CREDIT', 351844, 0);
+  if (sandbox && !process.env.TAPTAPUP_PRODUCT_CREDIT) credit = card;
+  const paypal = envTapTapUpProduct('TAPTAPUP_PRODUCT_PAYPAL', 378917, 0);
+  let chime = envTapTapUpProduct('TAPTAPUP_PRODUCT_CHIME', 346720, 346728);
   if (sandbox && chime === 346728) chime = 346720;
-  const btc = Number(process.env.TAPTAPUP_PRODUCT_BTC || 351854);
+  const btc = envTapTapUpProduct('TAPTAPUP_PRODUCT_BTC', 351854, 0);
   const map = {
     cashapp: { taptapupProductId: cashapp, taptapupPaymentProvider: '' },
     applepay: { taptapupProductId: card, taptapupPaymentProvider: 'applepay' },
@@ -632,13 +640,17 @@ async function syncTapTapUpGatewayProducts() {
   for (const slug of slugs) {
     const fields = taptapUpProductFieldsForSlug(slug);
     if (!fields) continue;
+    const productId = Number(fields.taptapupProductId || 0);
+    const enabled = productId > 0;
     await PaymentGateway.updateOne(
       { slug },
       {
         $set: {
+          enabled,
+          supportsDeposit: enabled,
           'apiConfig.provider': 'taptapup',
-          'apiConfig.isConnected': true,
-          'apiConfig.taptapupProductId': fields.taptapupProductId,
+          'apiConfig.isConnected': enabled,
+          'apiConfig.taptapupProductId': productId,
           'apiConfig.taptapupPaymentProvider': fields.taptapupPaymentProvider,
         },
       }

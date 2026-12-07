@@ -43,50 +43,74 @@ function webhookSecret() {
   return process.env.TAPTAPUP_WEBHOOK_SECRET || '';
 }
 
-function envProduct(key, fallback) {
+function envProduct(key, sandboxFallback, liveFallback = 0) {
   const raw = process.env[key];
-  if (raw !== undefined && raw !== '') return Number(raw);
-  return fallback;
+  if (raw === '' || raw === '0') return 0;
+  if (raw != null && String(raw).trim() !== '') return Number(raw);
+  return isTapTapUpSandbox() ? sandboxFallback : liveFallback;
 }
 
 export const TAPTAPUP_PRODUCTS = {
   cashapp: envProduct('TAPTAPUP_PRODUCT_CASHAPP', 351867),
   card: envProduct('TAPTAPUP_PRODUCT_CARD', 351844),
-  credit: envProduct(
-    'TAPTAPUP_PRODUCT_CREDIT',
-    isTapTapUpSandbox() ? envProduct('TAPTAPUP_PRODUCT_CARD', 351844) : 662202
-  ),
+  credit: (() => {
+    const raw = process.env.TAPTAPUP_PRODUCT_CREDIT;
+    if (raw === '' || raw === '0') return 0;
+    if (raw != null && String(raw).trim() !== '') return Number(raw);
+    if (isTapTapUpSandbox()) {
+      const card = envProduct('TAPTAPUP_PRODUCT_CARD', 351844);
+      return card || 351844;
+    }
+    return 0;
+  })(),
   paypal: envProduct('TAPTAPUP_PRODUCT_PAYPAL', 378917),
-  chime: envProduct('TAPTAPUP_PRODUCT_CHIME', isTapTapUpSandbox() ? 346720 : 346728),
+  chime: envProduct('TAPTAPUP_PRODUCT_CHIME', 346720, 346728),
   btc: envProduct('TAPTAPUP_PRODUCT_BTC', 351854),
-  default: envProduct('TAPTAPUP_PRODUCT_DEFAULT', envProduct('TAPTAPUP_PRODUCT_CASHAPP', 351867)),
+  default: (() => {
+    const raw = process.env.TAPTAPUP_PRODUCT_DEFAULT;
+    if (raw != null && String(raw).trim() !== '') return Number(raw);
+    const cash = envProduct('TAPTAPUP_PRODUCT_CASHAPP', 351867, 0);
+    return cash || (isTapTapUpSandbox() ? 351867 : 0);
+  })(),
 };
 
 /** Per-gateway TapTapUp product (slug must match Mongo PaymentGateway.slug). */
 export function tapTapUpConfigForGatewaySlug(slug) {
   const key = String(slug || '').toLowerCase();
-  if (key === 'cashapp') return { productId: TAPTAPUP_PRODUCTS.cashapp };
+  if (key === 'cashapp') {
+    if (!TAPTAPUP_PRODUCTS.cashapp) return null;
+    return { productId: TAPTAPUP_PRODUCTS.cashapp };
+  }
   if (key === 'applepay') {
+    if (!TAPTAPUP_PRODUCTS.card) return null;
     return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'applepay' };
   }
   if (key === 'googlepay') {
+    if (!TAPTAPUP_PRODUCTS.card) return null;
     return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'googlepay' };
   }
   if (key === 'credit') {
     let productId = TAPTAPUP_PRODUCTS.credit;
-    // Docs list 662202; sandbox initiate often needs card product 351844 until live.
+    if (!productId) return null;
     if (isTapTapUpSandbox() && productId === 662202) {
       productId = TAPTAPUP_PRODUCTS.card;
     }
     return { productId };
   }
-  if (key === 'paypal') return { productId: TAPTAPUP_PRODUCTS.paypal };
+  if (key === 'paypal') {
+    if (!TAPTAPUP_PRODUCTS.paypal) return null;
+    return { productId: TAPTAPUP_PRODUCTS.paypal };
+  }
   if (key === 'chime-instant' || key === 'chimeinstant') {
     let productId = TAPTAPUP_PRODUCTS.chime;
+    if (!productId) return null;
     if (isTapTapUpSandbox() && productId === 346728) productId = 346720;
     return { productId };
   }
-  if (key === 'wallet') return { productId: TAPTAPUP_PRODUCTS.btc };
+  if (key === 'wallet') {
+    if (!TAPTAPUP_PRODUCTS.btc) return null;
+    return { productId: TAPTAPUP_PRODUCTS.btc };
+  }
   if (key.includes('coinbase')) {
     return { productId: TAPTAPUP_PRODUCTS.card, paymentProvider: 'applepay' };
   }
