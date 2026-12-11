@@ -827,11 +827,16 @@ export const db = {
   async updatePasswordByContact(contact, passwordHash) {
     const clean = contact.toLowerCase().trim();
     if (useMongo) {
-      return User.findOneAndUpdate({ contact: clean }, { $set: { passwordHash } }, { new: true }).lean();
+      return User.findOneAndUpdate(
+        { contact: clean },
+        { $set: { passwordHash }, $inc: { tokenVersion: 1 } },
+        { new: true }
+      ).lean();
     }
     const u = localState.users.find((x) => x.contact === clean);
     if (!u) return null;
     u.passwordHash = passwordHash;
+    u.tokenVersion = Number(u.tokenVersion || 0) + 1;
     saveLocal();
     return u;
   },

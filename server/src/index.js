@@ -7,6 +7,17 @@ import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import {
+  adminUiPath,
+  canPlayerPostAgentMessage,
+  getJwtSecret,
+  playerOwnsGameLogin,
+  requireAdmin,
+  requireAuth,
+  signToken,
+  ticketOwnedByUser,
+} from './lib/auth.js';
+import { rateLimit } from './middleware/rateLimit.js';
 import { Server } from 'socket.io';
 import { db, initDatabase, isMongoConnected } from './db/store.js';
 import {
@@ -56,18 +67,54 @@ const API_GATEWAY_SLUGS = new Set([
 ]);
 
 const PORT = Number(process.env.PORT || 4000);
-const JWT_SECRET = process.env.JWT_SECRET || 'gamestrike_secret_2026';
+const isProd = process.env.NODE_ENV === 'production';
+
+function buildCorsOrigins() {
+  const origins = new Set([
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'https://gamestrike.io',
+    'http://gamestrike.io',
+    'https://www.gamestrike.io',
+    'capacitor://localhost',
+    'ionic://localhost',
+    'http://localhost',
+    'https://localhost',
+  ]);
+  for (const key of ['CLIENT_ORIGIN', 'PUBLIC_APP_URL']) {
+    const raw = process.env[key];
+    if (!raw) continue;
+    try {
+      origins.add(new URL(raw).origin);
+    } catch {
+      // ignore
+    }
+  }
+  return [...origins];
+}
+
+const CORS_ORIGINS = buildCorsOrigins();
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: CORS_ORIGINS,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
   },
 });
 
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || CORS_ORIGINS.includes(origin)) return callback(null, true);
+      return callback(new Error('Not allowed by CORS'));
+    },
+  })
+);
+
+const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 25, keyPrefix: 'auth' });
+const agentMessageRateLimit = rateLimit({ windowMs: 60 * 1000, max: 30, keyPrefix: 'agent-msg' });
 
 // One referral bonus for the person who invited this player, after that player's first successful deposit.
 async function maybeAwardReferralBonus(playerRecord, depositAmount) {
@@ -378,15 +425,36 @@ app.post(
 
 app.use(express.json({ limit: '12mb' }));
 
-// =========================================================
-// AUTH MIDDLEWARE
-// =========================================================
-function signToken(user) {
-  return jwt.sign(
-    { id: String(user._id), role: user.role, playerCode: user.playerCode },
-    JWT_SECRET,
-    { expiresIn: '30d' }
-  );
+function settingsForAdminResponse(settings, revealSecrets = false) {
+  if (!settings || revealSecrets) return settings;
+  const mailboxes = Array.isArray(settings.freeplayMailboxes)
+    ? settings.freeplayMailboxes.map((row) => ({
+        email: row.email,
+        password: row.password ? '••••••••' : '',
+      }))
+    : [];
+  return { ...settings, freeplayMailboxes: mailboxes };
+}
+
+const SECRET_MASK = '••••••••';
+
+async function preserveMaskedGameApiSecrets(slug, apiConfig = {}) {
+  const next = { ...apiConfig };
+  if (next.apiSecret === SECRET_MASK || next.apiKey === SECRET_MASK) {
+    const existing = await db.findGameByNameOrSlug(slug);
+    const prev = existing?.apiConfig || {};
+    if (next.apiSecret === SECRET_MASK) next.apiSecret = prev.apiSecret || '';
+    if (next.apiKey === SECRET_MASK) next.apiKey = prev.apiKey || '';
+  }
+  return next;
+}
+
+function gameForAdminResponse(game, revealSecrets = false) {
+  if (!game || revealSecrets) return game;
+  const apiConfig = game.apiConfig ? { ...game.apiConfig } : undefined;
+  if (apiConfig?.apiSecret) apiConfig.apiSecret = '••••••••';
+  if (apiConfig?.apiKey) apiConfig.apiKey = '••••••••';
+  return apiConfig ? { ...game, apiConfig } : game;
 }
 
 function sanitizeAdminPlayer(u, allTickets = []) {
@@ -462,35 +530,6 @@ function sanitizeUser(u) {
   };
 }
 
-async function requireAuth(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  if (!token) return res.status(401).json({ error: 'Unauthorized' });
-  try {
-    req.auth = jwt.verify(token, JWT_SECRET);
-    if (req.auth.userId && req.auth.role !== 'admin') {
-      const u = await db.findUserById(req.auth.userId);
-      if (u && (u.status === 'suspended' || u.isDeviceBlocked)) {
-        return res.status(403).json({
-          error: 'Your account has been suspended. Please contact customer support.',
-        });
-      }
-    }
-    next();
-  } catch {
-    res.status(401).json({ error: 'Invalid token' });
-  }
-}
-
-function requireAdmin(req, res, next) {
-  requireAuth(req, res, () => {
-    if (req.auth.role !== 'admin') {
-      return res.status(403).json({ error: 'Admin access required' });
-    }
-    next();
-  });
-}
-
 // =========================================================
 // HEALTH & STATUS
 // =========================================================
@@ -516,7 +555,7 @@ app.get('/api/auth/google-client-id', (_req, res) => {
 // =========================================================
 // AUTH ROUTES (WITH HOSTINGER SMTP EMAIL OTP)
 // =========================================================
-app.post('/api/auth/send-otp', async (req, res) => {
+app.post('/api/auth/send-otp', authRateLimit, async (req, res) => {
   try {
     const { email, purpose = 'signup' } = req.body;
     const cleanEmail = String(email || '').toLowerCase().trim();
@@ -539,18 +578,19 @@ app.post('/api/auth/send-otp', async (req, res) => {
     res.json({
       ok: true,
       sentViaSmtp: result.sentViaSmtp,
-      // Returned only when SMTP credentials aren't set yet for local testing
-      devOtp: result.devOtp || undefined,
+      devOtp: !isProd && !result.sentViaSmtp ? result.devOtp || undefined : undefined,
       message: result.sentViaSmtp
         ? `OTP sent to ${cleanEmail}. Check your inbox or spam folder.`
-        : `SMTP not configured yet — test OTP: ${result.devOtp}`,
+        : isProd
+          ? 'Email delivery is not configured.'
+          : `SMTP not configured yet — test OTP: ${result.devOtp}`,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/auth/reset-password', async (req, res) => {
+app.post('/api/auth/reset-password', authRateLimit, async (req, res) => {
   try {
     const { email, otp, newPassword } = req.body;
     if (!email || !otp || !newPassword || String(newPassword).length < 6) {
@@ -611,10 +651,10 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
       .map((row) => {
         const email = String(row?.email || '').trim().toLowerCase().slice(0, 120);
         let password = String(row?.password || '');
-        if (!password) {
-          const prev = previous.find(
-            (item) => String(item?.email || '').trim().toLowerCase() === email
-          );
+        const prev = previous.find(
+          (item) => String(item?.email || '').trim().toLowerCase() === email
+        );
+        if (!password || password === SECRET_MASK) {
           password = prev?.password || '';
         }
         return { email, password: password.slice(0, 200) };
@@ -662,7 +702,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', authRateLimit, async (req, res) => {
   try {
     const { name, contact, password, otp, referredBy = '', deviceId = '', deviceFingerprint = '' } = req.body;
     const clientMeta = normalizeClientMeta(req.body);
@@ -688,6 +728,9 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(409).json({ error: 'Account already exists. Please sign in.' });
     }
 
+    if (isProd && !otp) {
+      return res.status(400).json({ error: 'Email verification OTP is required.' });
+    }
     if (otp) {
       const okOtp = await db.verifyOtp(contact, 'signup', otp);
       if (!okOtp) {
@@ -755,7 +798,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', authRateLimit, async (req, res) => {
   try {
     const { contact, password, deviceId = '', deviceFingerprint = '' } = req.body;
     const clientMeta = normalizeClientMeta(req.body);
@@ -1256,7 +1299,7 @@ app.post('/api/chat/message', requireAuth, async (req, res) => {
       sendPushToUser(admin, {
         title: `New message from ${user?.name || 'Player'}`,
         body: text || 'Sent an attachment',
-        url: '/#/admin',
+        url: adminUiPath(),
         tag: `player-msg-${req.auth.id}`,
       });
     }
@@ -1272,8 +1315,11 @@ app.post('/api/chat/message', requireAuth, async (req, res) => {
 });
 
 // Persist automated concierge replies & interactive cards to DB so refresh NEVER loses them
-app.post('/api/chat/agent-message', requireAuth, async (req, res) => {
+app.post('/api/chat/agent-message', agentMessageRateLimit, requireAuth, async (req, res) => {
   try {
+    if (req.auth.role !== 'admin' && !canPlayerPostAgentMessage(req.body)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     const {
       threadId = 'concierge',
       agentName = 'GameStrike Concierge',
@@ -1536,7 +1582,7 @@ app.post('/api/tickets/deposit', requireAuth, async (req, res) => {
         sendPushToUser(admin, {
           title: `🧾 Manual Deposit ($${numericAmount} → Load $${totalCredit})`,
           body: `${user?.name} sent ${gw?.name || method} receipt for ${game} (${resolvedGameUser || 'No ID yet'})`,
-          url: '/#/admin',
+          url: adminUiPath(),
           tag: ticketId,
         });
       }
@@ -1631,6 +1677,9 @@ app.get('/api/tickets/:ticketId/sync', requireAuth, async (req, res) => {
   try {
     const ticket = await db.findTicketById(req.params.ticketId);
     if (!ticket) return res.status(404).json({ error: 'Ticket not found' });
+    if (!ticketOwnedByUser(ticket, req.auth.id)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     if (!ticket.externalRef || ticket.isManualGateway) {
       return res.json({ ticket, session: null });
     }
@@ -1900,7 +1949,7 @@ app.post('/api/tickets/withdraw', requireAuth, async (req, res) => {
       sendPushToUser(admin, {
         title: `💸 Cashout $${numericAmount.toFixed(2)} (${game})`,
         body: `${user?.name} (${gameUser}) via ${gw?.name || method} — 2 screenshots attached`,
-        url: '/#/admin',
+        url: adminUiPath(),
         tag: ticketId,
       });
     }
@@ -1953,7 +2002,7 @@ app.post('/api/tickets/issue', requireAuth, async (req, res) => {
       sendPushToUser(admin, {
         title: `🚨 Urgent Issue (${ticketId})`,
         body: `${user?.name}: ${category} — ${details || 'Needs live agent help'}`,
-        url: '/#/admin',
+        url: adminUiPath(),
         tag: ticketId,
       });
     }
@@ -2083,7 +2132,7 @@ app.post('/api/tickets/game-id', requireAuth, async (req, res) => {
       sendPushToUser(admin, {
         title: `🎮 Game ID Request (${gameDoc.name})`,
         body: `${user?.name || 'Player'} requested a ${gameDoc.name} Game ID (${ticketId})`,
-        url: '/#/admin',
+        url: adminUiPath(),
         tag: ticketId,
       });
     }
@@ -2097,7 +2146,8 @@ app.post('/api/tickets/game-id', requireAuth, async (req, res) => {
 // =========================================================
 // ADMIN PANEL ROUTES
 // =========================================================
-app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
+app.get('/api/admin/overview', requireAdmin, async (req, res) => {
+  const revealSecrets = String(req.query.reveal || '') === 'secrets';
   const [players, tickets, games, gateways, settings] = await Promise.all([
     db.listPlayers(),
     db.listTickets(),
@@ -2112,9 +2162,11 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
     ),
     players: players.map((p) => sanitizeAdminPlayer(p, tickets)),
     tickets,
-    games: games.map((g) => ({ ...g, imageUrl: normalizeGameImageUrl(g.imageUrl) })),
+    games: games.map((g) =>
+      gameForAdminResponse({ ...g, imageUrl: normalizeGameImageUrl(g.imageUrl) }, revealSecrets)
+    ),
     gateways,
-    settings,
+    settings: settingsForAdminResponse(settings, revealSecrets),
   });
 });
 
@@ -2410,6 +2462,9 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
       String(body.name || '')
         .toLowerCase()
         .includes('vegas sweep');
+    if (body.apiConfig) {
+      body.apiConfig = await preserveMaskedGameApiSecrets(slug, body.apiConfig);
+    }
     if (isVegas) {
       body.apiConfig = { ...(body.apiConfig || {}), provider: 'vegassweep' };
       const secret =
@@ -2417,7 +2472,7 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
         body.apiConfig.apiKey ||
         process.env.VEGAS_SWEEP_SECRET_KEY ||
         '';
-      if (secret) body.apiConfig.apiSecret = secret;
+      if (secret && secret !== SECRET_MASK) body.apiConfig.apiSecret = secret;
       const agent = body.apiConfig.agentId || process.env.VEGAS_SWEEP_AGENT_ID || '';
       const base =
         body.apiConfig.baseUrl ||
@@ -2487,7 +2542,15 @@ app.post('/api/games/:slug/player-balance', requireAuth, async (req, res) => {
   try {
     const game = await db.findGameByNameOrSlug(req.params.slug);
     if (!game) return res.status(404).json({ error: 'Game not found' });
-    const data = await getGamePlayerBalance(game, req.body.loginId || req.body.userId);
+    const loginId = req.body.loginId || req.body.userId;
+    const isAdmin = req.auth.role === 'admin';
+    if (
+      !isAdmin &&
+      !(await playerOwnsGameLogin(req.auth.id, game.name, loginId))
+    ) {
+      return res.status(403).json({ error: 'Game ID not linked to your account.' });
+    }
+    const data = await getGamePlayerBalance(game, loginId);
     res.json({ game: game.name, ...data });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -2498,11 +2561,15 @@ app.post('/api/games/:slug/reset-password', requireAuth, async (req, res) => {
   try {
     const game = await db.findGameByNameOrSlug(req.params.slug);
     if (!game) return res.status(404).json({ error: 'Game not found' });
-    const data = await resetGamePassword(
-      game,
-      req.body.loginId || req.body.userId,
-      req.body.newPassword
-    );
+    const loginId = req.body.loginId || req.body.userId;
+    const isAdmin = req.auth.role === 'admin';
+    if (
+      !isAdmin &&
+      !(await playerOwnsGameLogin(req.auth.id, game.name, loginId))
+    ) {
+      return res.status(403).json({ error: 'Game ID not linked to your account.' });
+    }
+    const data = await resetGamePassword(game, loginId, req.body.newPassword);
     res.json({ game: game.name, ...data });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -2564,9 +2631,14 @@ app.delete('/api/admin/gateways/:slug', requireAdmin, async (req, res) => {
 // SOCKET.IO (REAL-TIME MESSAGES + LIVE TYPING INDICATORS)
 // =========================================================
 io.on('connection', (socket) => {
-  socket.on('auth:join', ({ token }) => {
+  socket.on('auth:join', async ({ token }) => {
     try {
-      const payload = jwt.verify(token, JWT_SECRET);
+      const payload = jwt.verify(token, getJwtSecret());
+      const u = await db.findUserById(payload.id);
+      if (!u || Number(u.tokenVersion || 0) !== Number(payload.tv ?? 0)) {
+        socket.emit('auth:expired');
+        return;
+      }
       socket.data.userId = payload.id;
       socket.data.role = payload.role;
       if (payload.role === 'admin') socket.join('admins');
@@ -2627,10 +2699,19 @@ app.post('/api/admin/devices/unblock', requireAdmin, async (req, res) => {
 initPushService();
 await initDatabase();
 
+try {
+  getJwtSecret();
+} catch (err) {
+  console.error(`[Auth] ${err.message}`);
+  if (isProd) process.exit(1);
+}
+
+const ADMIN_HASH = adminUiPath();
+
 server.listen(PORT, () => {
   console.log(`\n⚡ GameStrike.io Backend running on http://localhost:${PORT}`);
   console.log(
     `   TapTapUp API: ${process.env.TAPTAPUP_MERCHANT_ID && process.env.TAPTAPUP_SHARED_SECRET ? 'CONFIGURED' : 'NOT SET'}`
   );
-  console.log(`   Admin Login: ${process.env.ADMIN_EMAIL || 'admin@gamestrike.io'} / ${process.env.ADMIN_PASSWORD || 'Admin@1234'}`);
+  console.log(`   Admin UI path: ${ADMIN_HASH}`);
 });

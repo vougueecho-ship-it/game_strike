@@ -136,7 +136,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
 
   const loadOverview = async (authToken: string) => {
     try {
-      const data = await apiFetch<any>('/api/admin/overview', {}, authToken);
+      const data = await apiFetch<any>('/api/admin/overview?reveal=secrets', {}, authToken);
       setDbMode(data.database);
       setPlayers(data.players || []);
       setTickets(data.tickets || []);

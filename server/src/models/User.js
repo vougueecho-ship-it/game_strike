@@ -18,6 +18,7 @@ const userSchema = new mongoose.Schema(
     username: { type: String, required: true },
     contact: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true },
+    tokenVersion: { type: Number, default: 0 },
     role: { type: String, enum: ['player', 'admin'], default: 'player' },
     status: { type: String, enum: ['active', 'suspended'], default: 'active' },
     tier: { type: String, enum: ['Starter', 'VIP Strike'], default: 'Starter' },

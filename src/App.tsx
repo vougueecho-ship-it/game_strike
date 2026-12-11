@@ -43,9 +43,14 @@ function withoutSiteWallet(profile: UserProfile): UserProfile {
   return next;
 }
 
+const ADMIN_UI_SLUG =
+  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_ADMIN_UI_SLUG || 'admin';
+
 function parseRouteFromHash(): RouteView {
   if (window.location.hash === '#/games') return 'games';
-  if (window.location.hash === '#/admin') return 'admin';
+  if (window.location.hash === `#/${ADMIN_UI_SLUG}`) return 'admin';
+  const isDev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
+  if (isDev && window.location.hash === '#/admin') return 'admin';
   return 'chat';
 }
 
