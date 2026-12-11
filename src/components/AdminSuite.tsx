@@ -49,8 +49,8 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
   const [token, setToken] = useState<string | null>(() =>
     localStorage.getItem(ADMIN_TOKEN_KEY)
   );
-  const [email, setEmail] = useState('admin@gamestrike.io');
-  const [password, setPassword] = useState('Admin@1234');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -607,14 +607,31 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
             </div>
           )}
 
-          <form onSubmit={handleAdminLogin}>
+          <form onSubmit={handleAdminLogin} autoComplete="off">
             <div className="field-group">
               <label className="field-label">Admin Email</label>
-              <input className="field-input" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input
+                className="field-input"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="off"
+                name="gs-admin-email"
+                placeholder="Your admin email"
+                required
+              />
             </div>
             <div className="field-group">
               <label className="field-label">Password</label>
-              <input className="field-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <input
+                className="field-input"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="new-password"
+                name="gs-admin-password"
+                placeholder="From server .env"
+                required
+              />
             </div>
             <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={loading}>
               <ShieldCheck size={17} />

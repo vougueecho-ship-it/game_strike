@@ -485,6 +485,66 @@ export async function initDatabase() {
   await seedInitialData();
 }
 
+/** Live admin login follows server/.env ADMIN_EMAIL + ADMIN_PASSWORD (synced into Mongo on each start). */
+async function syncAdminCredentialsFromEnv() {
+  if (!useMongo) return;
+
+  const adminEmail = String(process.env.ADMIN_EMAIL || '')
+    .toLowerCase()
+    .trim();
+  const adminPass = String(process.env.ADMIN_PASSWORD || '');
+  if (!adminEmail.includes('@') || !adminPass) return;
+
+  const playerUsingEmail = await User.findOne({ contact: adminEmail, role: { $ne: 'admin' } });
+  if (playerUsingEmail) {
+    console.warn(
+      `[Auth] ADMIN_EMAIL (${adminEmail}) is already a player account — set a different admin email in .env.`
+    );
+    return;
+  }
+
+  let admin = await User.findOne({ role: 'admin' }).sort({ createdAt: 1 });
+  const passMatches = (hash) => bcrypt.compare(adminPass, hash || '');
+
+  if (admin) {
+    const needsEmail = admin.contact !== adminEmail;
+    const needsPass = !(await passMatches(admin.passwordHash));
+    if (!needsEmail && !needsPass) return;
+
+    if (needsEmail) admin.contact = adminEmail;
+    if (needsPass) {
+      admin.passwordHash = await bcrypt.hash(adminPass, 10);
+      admin.tokenVersion = Number(admin.tokenVersion || 0) + 1;
+    }
+    await admin.save();
+    console.log('[Auth] Admin login synced from .env (ADMIN_EMAIL / ADMIN_PASSWORD).');
+    return;
+  }
+
+  const existing = await User.findOne({ contact: adminEmail });
+  if (existing) {
+    existing.role = 'admin';
+    if (!(await passMatches(existing.passwordHash))) {
+      existing.passwordHash = await bcrypt.hash(adminPass, 10);
+      existing.tokenVersion = Number(existing.tokenVersion || 0) + 1;
+    }
+    await existing.save();
+    console.log('[Auth] User promoted to admin from .env.');
+    return;
+  }
+
+  await User.create({
+    playerCode: 'ADMIN-001',
+    name: 'GameStrike Admin',
+    username: '@admin',
+    contact: adminEmail,
+    passwordHash: await bcrypt.hash(adminPass, 10),
+    role: 'admin',
+    tier: 'VIP Strike',
+  });
+  console.log('[Auth] Admin account created from .env.');
+}
+
 async function seedInitialData() {
   const adminEmail = (process.env.ADMIN_EMAIL || 'admin@gamestrike.io').toLowerCase();
   const adminPass = process.env.ADMIN_PASSWORD || 'Admin@1234';
@@ -505,6 +565,7 @@ async function seedInitialData() {
         });
       }
     }
+    await syncAdminCredentialsFromEnv();
     for (const game of SEED_GAMES) {
       await Game.updateOne({ slug: game.slug }, { $setOnInsert: game }, { upsert: true });
     }
