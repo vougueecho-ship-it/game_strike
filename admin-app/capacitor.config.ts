@@ -1,12 +1,14 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
+/** Must match ADMIN_UI_SLUG (server) and VITE_ADMIN_UI_SLUG (npm run build). */
+const ADMIN_UI_SLUG = 'gs-secure-desk-7f3a';
+
 const config: CapacitorConfig = {
   appId: 'io.gamestrike.admin',
   appName: 'GameStrike Admin',
   webDir: '../dist',
   server: {
-    // In production, point this to your live domain:
-    url: 'https://gamestrike.io/#/admin',
+    url: `https://gamestrike.io/#/${ADMIN_UI_SLUG}`,
     androidScheme: 'https',
     cleartext: true,
   },

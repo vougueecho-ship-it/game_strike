@@ -14,10 +14,18 @@
 - JWTs include `tokenVersion` (`tv`). Password reset bumps `tokenVersion`; old tokens return **401**.
 - After deploying auth changes or resetting an admin password, **all staff must sign in again**.
 
-## Admin panel
+## Admin panel (canonical URL)
 
-- Browser route: `https://gamestrike.io/#/<ADMIN_UI_SLUG>` (default slug `admin` if unset).
-- Legacy `#/admin` works only in Vite dev mode.
+**Slug (use everywhere):** `gs-secure-desk-7f3a`
+
+| Where | Value |
+|--------|--------|
+| Browser | `https://gamestrike.io/#/gs-secure-desk-7f3a` |
+| `server/.env` | `ADMIN_UI_SLUG=gs-secure-desk-7f3a` |
+| Build | `VITE_ADMIN_UI_SLUG=gs-secure-desk-7f3a npm run build` |
+| Admin APK | `admin-app/capacitor.config.ts` → same hash |
+
+- `#/admin` does **not** work in production builds (dev only).
 - Admin API: `Authorization: Bearer <token>` from `/api/auth/login` (role `admin`).
 - Masked secrets in `GET /api/admin/overview`; add `?reveal=secrets` when editing game/mailbox credentials.
 
