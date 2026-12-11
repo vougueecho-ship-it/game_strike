@@ -537,7 +537,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'gamestrike.io-api',
-    database: isMongoConnected() ? 'mongodb' : 'local-json-fallback',
+    database: isMongoConnected() ? 'mongodb' : 'unavailable',
     pushEnabled: Boolean(getVapidPublicKey()),
     taptapupConfigured: Boolean(
       process.env.TAPTAPUP_MERCHANT_ID && process.env.TAPTAPUP_SHARED_SECRET
