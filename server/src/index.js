@@ -1423,6 +1423,13 @@ app.post('/api/chat/message/:messageId/react', requireAuth, async (req, res) => 
     const { emoji } = req.body;
     if (!emoji) return res.status(400).json({ error: 'Emoji is required.' });
 
+    const msg = await db.findMessageById(req.params.messageId);
+    if (!msg) return res.status(404).json({ error: 'Message not found.' });
+    const isAdmin = req.auth.role === 'admin';
+    if (!isAdmin && String(msg.userId) !== String(req.auth.id)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
     const user = await db.findUserById(req.auth.id);
     const updated = await db.toggleMessageReaction(
       req.params.messageId,

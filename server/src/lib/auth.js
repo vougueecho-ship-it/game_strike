@@ -72,7 +72,14 @@ export function requireAdmin(req, res, next) {
     if (req.auth.role !== 'admin') {
       return res.status(403).json({ error: 'Admin access required' });
     }
-    next();
+    db.findUserById(req.auth.id)
+      .then((u) => {
+        if (!u || String(u.role || '') !== 'admin') {
+          return res.status(403).json({ error: 'Admin access required' });
+        }
+        next();
+      })
+      .catch((err) => res.status(500).json({ error: err.message }));
   });
 }
 
