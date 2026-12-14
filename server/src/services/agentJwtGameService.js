@@ -92,6 +92,10 @@ export async function agentJwtLogin(apiConfig = {}, forceRefresh = false) {
   try {
     const res = await fetch(`${baseUrl}/api/agent/login`, {
       method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'GameStrike-API/1.0',
+      },
       body: form,
       signal: controller.signal,
     });
@@ -117,8 +121,21 @@ export async function agentJwtLogin(apiConfig = {}, forceRefresh = false) {
     tokenCache.set(cacheKey, session);
     return { ...session, baseUrl, username, label };
   } catch (err) {
-    if (err.name === 'AbortError') {
-      throw new Error(`${label} login request timed out.`);
+    const causeCode = err?.cause?.code || err?.code || '';
+    const causeMsg = err?.cause?.message || '';
+    if (
+      err.name === 'AbortError' ||
+      causeCode === 'UND_ERR_CONNECT_TIMEOUT' ||
+      causeCode === 'ETIMEDOUT'
+    ) {
+      throw new Error(
+        `${label} login timed out (${baseUrl}) — check VPS IP whitelist or API Base URL.`
+      );
+    }
+    if (causeCode || causeMsg) {
+      throw new Error(
+        `${label} network error (${causeCode || causeMsg}) — check VPS IP whitelist or API Base URL.`
+      );
     }
     throw err;
   } finally {

@@ -100,8 +100,19 @@ async function sendFireKirinRaw(baseUrl, action, params = {}) {
     }
     return json;
   } catch (err) {
-    if (err.name === 'AbortError') {
-      throw new Error('Fire Kirin request timed out (check server IP whitelist / base URL).');
+    const causeCode = err?.cause?.code || err?.code || '';
+    const causeMsg = err?.cause?.message || '';
+    if (
+      err.name === 'AbortError' ||
+      causeCode === 'UND_ERR_CONNECT_TIMEOUT' ||
+      causeCode === 'ETIMEDOUT'
+    ) {
+      throw new Error(
+        `Fire Kirin connection timed out (${baseUrl}) — confirm VPS IP (2.25.218.82) is whitelisted by Fire Kirin or check API Base URL.`
+      );
+    }
+    if (causeCode || causeMsg) {
+      throw new Error(`Fire Kirin network error (${causeCode || causeMsg}) on ${baseUrl}`);
     }
     throw err;
   } finally {
