@@ -1,0 +1,239 @@
+import crypto from 'crypto';
+
+/**
+ * Fire Kirin Game API Service (FK Game API Ver=2026.07.28 / 260828)
+ * Protocol: POST /ws/service.ashx?action=<action> (application/x-www-form-urlencoded)
+ * Sign: md5((agentName + time + agentKey).toLowerCase())
+ */
+
+const DEFAULT_FK_BASE_URL = 'https://firekirin.xyz:8034';
+
+// Cache dynamic agentKey per (baseUrl + agentName)
+const sessionCache = new Map();
+let lastTimestampUsed = 0;
+
+function md5(str) {
+  return crypto.createHash('md5').update(String(str)).digest('hex').toLowerCase();
+}
+
+function nextTimestamp() {
+  let ts = Math.floor(Date.now() / 1000);
+  if (ts <= lastTimestampUsed) {
+    ts = lastTimestampUsed + 1;
+  }
+  lastTimestampUsed = ts;
+  return ts;
+}
+
+export function sanitizeFireKirinAccount(rawAccount) {
+  let clean = String(rawAccount || '').replace(/[^a-zA-Z0-9_]/g, '');
+  if (clean.length < 6) {
+    clean = `fk_${clean}`.padEnd(6, '0');
+  }
+  return clean.slice(0, 32);
+}
+
+function resolveFireKirinConfig(apiConfig = {}) {
+  const baseUrl = (
+    apiConfig.baseUrl ||
+    process.env.FIREKIRIN_BASE_URL ||
+    DEFAULT_FK_BASE_URL
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const agentName = String(
+    apiConfig.agentId || apiConfig.agentName || process.env.FIREKIRIN_AGENT_NAME || ''
+  ).trim();
+  const agentPassword = String(
+    apiConfig.apiSecret || apiConfig.apiKey || process.env.FIREKIRIN_AGENT_PASSWORD || ''
+  ).trim();
+
+  if (!baseUrl) {
+    throw new Error('Fire Kirin base URL is missing in Admin Panel → Games & APIs.');
+  }
+  if (!agentName || !agentPassword) {
+    throw new Error(
+      'Fire Kirin credentials missing: set Agent Name & Agent Password in Admin Panel → Games & APIs.'
+    );
+  }
+  return { baseUrl, agentName, agentPassword };
+}
+
+async function sendFireKirinRaw(baseUrl, action, params = {}) {
+  const url = `${baseUrl}/ws/service.ashx?action=${encodeURIComponent(action)}`;
+  const formParams = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null) {
+      formParams.append(k, String(v));
+    }
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': 'GameStrike-FK-Client/1.0',
+      },
+      body: formParams.toString(),
+      signal: controller.signal,
+    });
+
+    if (res.status === 403) {
+      throw new Error('Fire Kirin HTTP 403: Server IP may not be whitelisted with Fire Kirin.');
+    }
+
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error(`Fire Kirin returned non-JSON response (HTTP ${res.status}): ${text.slice(0, 120)}`);
+    }
+
+    if (Number(json.code) !== 200) {
+      const err = new Error(`[Fire Kirin Code ${json.code}] ${json.msg || 'Request failed'}`);
+      err.fkCode = Number(json.code);
+      throw err;
+    }
+    return json;
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Fire Kirin request timed out (check server IP whitelist / base URL).');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) {
+  const { baseUrl, agentName, agentPassword } = resolveFireKirinConfig(apiConfig);
+  const cacheKey = `${baseUrl}::${agentName}::${md5(agentPassword)}`;
+  const cached = sessionCache.get(cacheKey);
+  if (!forceRefresh && cached && Date.now() - cached.loggedInAt < 10 * 60 * 1000) {
+    return { ...cached, baseUrl, agentName };
+  }
+
+  const time = nextTimestamp();
+  const data = await sendFireKirinRaw(baseUrl, 'agentLogin', {
+    agentName,
+    agentPasswd: md5(agentPassword),
+    time,
+  });
+
+  if (!data.agentKey) {
+    throw new Error('Fire Kirin agentLogin did not return agentKey.');
+  }
+
+  const session = {
+    agentKey: String(data.agentKey),
+    balance: String(data.Balance ?? data.balance ?? '0'),
+    loggedInAt: Date.now(),
+  };
+  sessionCache.set(cacheKey, session);
+  return { ...session, baseUrl, agentName };
+}
+
+async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 0) {
+  const session = await fireKirinAgentLogin(apiConfig, retry > 0);
+  const time = nextTimestamp();
+  const sign = md5(
+    `${session.agentName.toLowerCase()}${String(time)}${session.agentKey.toLowerCase()}`
+  );
+
+  try {
+    return await sendFireKirinRaw(session.baseUrl, action, {
+      ...params,
+      agentName: session.agentName,
+      time,
+      sign,
+    });
+  } catch (err) {
+    const msg = String(err.message || '').toLowerCase();
+    if (
+      retry === 0 &&
+      (err.fkCode === 201 || msg.includes('sign') || msg.includes('key') || msg.includes('login'))
+    ) {
+      return callFireKirinSigned(action, params, apiConfig, 1);
+    }
+    throw err;
+  }
+}
+
+export async function fireKirinAddUser({ account, loginPwd }, apiConfig = {}) {
+  const cleanAccount = sanitizeFireKirinAccount(account);
+  const pwd = String(loginPwd || '123456');
+  await callFireKirinSigned(
+    'registerUser',
+    {
+      account: cleanAccount,
+      passwd: md5(pwd),
+    },
+    apiConfig
+  );
+  return {
+    accountName: cleanAccount,
+    userId: cleanAccount,
+    loginPwd: pwd,
+  };
+}
+
+export async function fireKirinGetPlayerBalance(userIdOrAccount, apiConfig = {}) {
+  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount);
+  const res = await callFireKirinSigned('queryInfo', { account: cleanAccount }, apiConfig);
+  return {
+    userId: cleanAccount,
+    gameId: res.gameId,
+    userBalance: Number(res.userbalance ?? 0),
+    agentBalance: Number(res.agentBalance ?? 0),
+    webLoginUrl: res.webLoginUrl || '',
+  };
+}
+
+export async function fireKirinGetAgentBalance(apiConfig = {}) {
+  const session = await fireKirinAgentLogin(apiConfig, true);
+  return { agentBalance: session.balance };
+}
+
+export async function fireKirinRecharge({ userIdOrAccount, amount }, apiConfig = {}) {
+  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount);
+  const intAmount = Math.max(1, Math.round(Number(amount)));
+  const res = await callFireKirinSigned(
+    'recharge',
+    { account: cleanAccount, amount: intAmount },
+    apiConfig
+  );
+  return { account: cleanAccount, amount: intAmount, raw: res };
+}
+
+export async function fireKirinWithdraw({ userIdOrAccount, amount }, apiConfig = {}) {
+  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount);
+  const intAmount = Math.max(1, Math.round(Number(amount)));
+  const res = await callFireKirinSigned(
+    'redeem',
+    { account: cleanAccount, amount: intAmount },
+    apiConfig
+  );
+  return { account: cleanAccount, amount: intAmount, raw: res };
+}
+
+export async function fireKirinResetPassword({ userIdOrAccount, newPassword }, apiConfig = {}) {
+  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount);
+  const pwd = String(newPassword || '');
+  if (pwd.length < 6) {
+    throw new Error('New password must be at least 6 characters.');
+  }
+  // Administrator override mode: omit old passwd per FK doc
+  await callFireKirinSigned(
+    'changePasswd',
+    {
+      account: cleanAccount,
+      passwdNew: md5(pwd),
+    },
+    apiConfig
+  );
+  return { userId: cleanAccount, reset: true };
+}

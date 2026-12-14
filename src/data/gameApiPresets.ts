@@ -1,0 +1,319 @@
+export type GameAuthMode = 'external-md5' | 'firekirin' | 'agent-jwt' | 'manual';
+
+export interface GameApiPreset {
+  provider: string;
+  authMode: GameAuthMode;
+  name: string;
+  slug: string;
+  category: 'Hot' | 'Slots' | 'Fish Tables' | 'Sweeps';
+  baseUrl: string;
+  poster: string;
+  downloadUrl: string;
+  playerLink?: string;
+  accentFrom: string;
+  accentTo: string;
+  idLabel: string;
+  idPlaceholder: string;
+  secretLabel: string;
+  secretPlaceholder: string;
+  helperText: string;
+}
+
+export const GAME_API_PRESETS: GameApiPreset[] = [
+  {
+    provider: 'juwa777',
+    authMode: 'external-md5',
+    name: 'Juwa 777',
+    slug: 'juwa-777',
+    category: 'Hot',
+    baseUrl: 'https://external.juwa777.com',
+    poster: '/games/juwa-official.png',
+    downloadUrl: 'https://dl.juwa777.com',
+    accentFrom: '#1D4ED8',
+    accentTo: '#06B6D4',
+    idLabel: 'Agent ID',
+    idPlaceholder: 'e.g. 9993',
+    secretLabel: 'API Secret Key (32-char MD5)',
+    secretPlaceholder: 'e.g. c2d63a8f2459e65f8451fccf5b220a17',
+    helperText: 'Juwa External MD5 protocol. Requires server IP whitelisted in Juwa Store Portal.',
+  },
+  {
+    provider: 'juwa20',
+    authMode: 'external-md5',
+    name: 'Juwa 2.0',
+    slug: 'juwa-2-0',
+    category: 'Hot',
+    baseUrl: 'https://apiinterface.juwa2.xin',
+    poster: '/games/juwa-2-0-poster.jpg',
+    downloadUrl: 'https://juwa2.com',
+    accentFrom: '#7C3AED',
+    accentTo: '#2563EB',
+    idLabel: 'Agent ID',
+    idPlaceholder: 'e.g. 9993',
+    secretLabel: 'API Secret Key (32-char MD5)',
+    secretPlaceholder: 'e.g. 92ff4c540b36b4b676b4d8da8d1cfda6',
+    helperText: 'Juwa 2.0 External MD5 protocol. Requires server IP whitelisted in Juwa 2.0 Portal.',
+  },
+  {
+    provider: 'gamevault999',
+    authMode: 'external-md5',
+    name: 'Game Vault 999',
+    slug: 'game-vault-999',
+    category: 'Slots',
+    baseUrl: 'https://apius.gamevault999.com',
+    poster: '/games/vault-bg.jpg',
+    downloadUrl: 'https://download.gamevault999.com/',
+    accentFrom: '#0F766E',
+    accentTo: '#06B6D4',
+    idLabel: 'Agent ID',
+    idPlaceholder: 'e.g. 127471',
+    secretLabel: 'API Secret Key (32-char MD5)',
+    secretPlaceholder: '32-char secret from Game Vault store panel',
+    helperText: 'Game Vault External MD5 protocol. Requires server IP whitelisted in Game Vault Portal.',
+  },
+  {
+    provider: 'vegassweep',
+    authMode: 'external-md5',
+    name: 'Vegas Sweep',
+    slug: 'vegas-sweep',
+    category: 'Hot',
+    baseUrl: 'https://apius.lasvegassweeps.com',
+    poster: '/games/vegas-sweep-poster.jpg',
+    downloadUrl: 'https://m.lasvegassweeps.com',
+    accentFrom: '#B91C1C',
+    accentTo: '#F59E0B',
+    idLabel: 'Agent ID',
+    idPlaceholder: 'e.g. 195608',
+    secretLabel: 'API Secret Key (32-char MD5)',
+    secretPlaceholder: '32-char secret from Vegas Sweep panel',
+    helperText: 'Vegas Sweep External MD5 protocol. Requires server IP whitelisted in Store Portal.',
+  },
+  {
+    provider: 'firekirin',
+    authMode: 'firekirin',
+    name: 'Fire Kirin',
+    slug: 'fire-kirin',
+    category: 'Fish Tables',
+    baseUrl: 'https://firekirin.xyz:8034',
+    poster: '/games/fire-kirin-poster.jpg',
+    downloadUrl: 'https://play.firekirin.xyz',
+    playerLink: 'https://play.firekirin.xyz',
+    accentFrom: '#EA580C',
+    accentTo: '#06B6D4',
+    idLabel: 'Agent Name (Store Username)',
+    idPlaceholder: 'e.g. agent01',
+    secretLabel: 'Agent Login Password',
+    secretPlaceholder: 'Plain agent password (auto-hashed to MD5 on login)',
+    helperText: 'Fire Kirin FK Game API (/ws/service.ashx). Logs in with agentName + MD5(password) to obtain dynamic agentKey.',
+  },
+  {
+    provider: 'cashfrenzy',
+    authMode: 'agent-jwt',
+    name: 'Cash Frenzy',
+    slug: 'cash-frenzy',
+    category: 'Slots',
+    baseUrl: 'https://agentserver.cashfrenzy777.com',
+    poster: '/games/cash-frenzy-poster.jpg',
+    downloadUrl: '',
+    accentFrom: '#15803D',
+    accentTo: '#F59E0B',
+    idLabel: 'Agent Username',
+    idPlaceholder: 'e.g. aa444',
+    secretLabel: 'Agent Password',
+    secretPlaceholder: 'Store agent login password',
+    helperText: 'Cash Frenzy Agent API (/api/agent/login + Bearer JWT). Supports player creation, balance, recharge & withdraw.',
+  },
+  {
+    provider: 'cashmachine',
+    authMode: 'agent-jwt',
+    name: 'Cash Machine',
+    slug: 'cash-machine',
+    category: 'Slots',
+    baseUrl: 'https://agentserver.cashmachine777.com',
+    poster: '/games/cash-machine-poster.jpg',
+    downloadUrl: '',
+    accentFrom: '#059669',
+    accentTo: '#34D399',
+    idLabel: 'Agent Username',
+    idPlaceholder: 'e.g. aa444',
+    secretLabel: 'Agent Password',
+    secretPlaceholder: 'Store agent login password',
+    helperText: 'Cash Machine Agent API (/api/agent/login + Bearer JWT).',
+  },
+  {
+    provider: 'luckystars',
+    authMode: 'agent-jwt',
+    name: 'Lucky Stars',
+    slug: 'lucky-stars',
+    category: 'Sweeps',
+    baseUrl: 'https://agent.luckystars.games',
+    poster: '/games/lucky-stars-poster.jpg',
+    downloadUrl: '',
+    accentFrom: '#1D4ED8',
+    accentTo: '#FBBF24',
+    idLabel: 'Agent Username',
+    idPlaceholder: 'e.g. aa444',
+    secretLabel: 'Agent Password',
+    secretPlaceholder: 'Store agent login password',
+    helperText: 'Lucky Stars Agent API (/api/agent/login + Bearer JWT).',
+  },
+  {
+    provider: 'mafia',
+    authMode: 'agent-jwt',
+    name: 'Mafia 777',
+    slug: 'mafia',
+    category: 'Hot',
+    baseUrl: 'https://agentserver.mafia77777.com',
+    poster: '/games/mafia-poster.jpg',
+    downloadUrl: '',
+    accentFrom: '#991B1B',
+    accentTo: '#D97706',
+    idLabel: 'Agent Username',
+    idPlaceholder: 'e.g. aa444',
+    secretLabel: 'Agent Password',
+    secretPlaceholder: 'Store agent login password',
+    helperText: 'Mafia 777 Agent API (/api/agent/login + Bearer JWT).',
+  },
+  {
+    provider: 'mrallinone',
+    authMode: 'agent-jwt',
+    name: 'Mr. All In One',
+    slug: 'mr-all-in-one',
+    category: 'Hot',
+    baseUrl: 'https://agentserver.mrallinone777.com',
+    poster: '/games/mr-all-in-one-poster.jpg',
+    downloadUrl: '',
+    accentFrom: '#1E40AF',
+    accentTo: '#F59E0B',
+    idLabel: 'Agent Username',
+    idPlaceholder: 'e.g. aa444',
+    secretLabel: 'Agent Password',
+    secretPlaceholder: 'Store agent login password',
+    helperText: 'Mr. All In One Agent API (/api/agent/login + Bearer JWT).',
+  },
+  {
+    provider: 'noble',
+    authMode: 'agent-jwt',
+    name: 'Noble 777',
+    slug: 'noble',
+    category: 'Sweeps',
+    baseUrl: 'https://agentserver.noble777.com',
+    poster: '/games/noble-poster.jpg',
+    downloadUrl: '',
+    accentFrom: '#6D28D9',
+    accentTo: '#F59E0B',
+    idLabel: 'Agent Username',
+    idPlaceholder: 'e.g. aa444',
+    secretLabel: 'Agent Password',
+    secretPlaceholder: 'Store agent login password',
+    helperText: 'Noble 777 Agent API (/api/agent/login + Bearer JWT, includes winning-limit aware cashout).',
+  },
+  {
+    provider: 'vegasroll',
+    authMode: 'agent-jwt',
+    name: 'Vegas Roll',
+    slug: 'vegas-roll',
+    category: 'Slots',
+    baseUrl: 'https://backend.vegas-roll.com',
+    poster: '/games/vegas-roll-poster.jpg',
+    downloadUrl: '',
+    accentFrom: '#B91C1C',
+    accentTo: '#F59E0B',
+    idLabel: 'Agent Username',
+    idPlaceholder: 'e.g. aa444',
+    secretLabel: 'Agent Password',
+    secretPlaceholder: 'Store agent login password',
+    helperText: 'Vegas Roll Agent API (/api/agent/login + Bearer JWT).',
+  },
+];
+
+export const GENERIC_PROTOCOLS: Array<{
+  provider: string;
+  label: string;
+  authMode: GameAuthMode;
+  idLabel: string;
+  idPlaceholder: string;
+  secretLabel: string;
+  secretPlaceholder: string;
+  helperText: string;
+}> = [
+  {
+    provider: 'agent-jwt',
+    label: 'Generic Agent-JWT Bearer Protocol (/api/agent/login)',
+    authMode: 'agent-jwt',
+    idLabel: 'Agent Username',
+    idPlaceholder: 'Store username',
+    secretLabel: 'Agent Password',
+    secretPlaceholder: 'Store password',
+    helperText: 'Compatible with Cash Frenzy, Cash Machine, Lucky Stars, Mafia, Mr. All In One, Noble, and Vegas Roll style backends.',
+  },
+  {
+    provider: 'external-md5',
+    label: 'Generic Juwa-Family MD5 Protocol (/api/external/*)',
+    authMode: 'external-md5',
+    idLabel: 'Agent ID',
+    idPlaceholder: 'Numeric agent_id',
+    secretLabel: 'API Secret Key (32-char MD5)',
+    secretPlaceholder: '32-char MD5 secret key',
+    helperText: 'Compatible with Juwa / Game Vault / Vegas Sweep external MD5 backends.',
+  },
+  {
+    provider: 'manual',
+    label: 'Manual Game (Admin Cashier Queue — No API)',
+    authMode: 'manual',
+    idLabel: 'Optional Reference ID',
+    idPlaceholder: 'Optional',
+    secretLabel: 'Optional Note / Key',
+    secretPlaceholder: 'Not required for manual games',
+    helperText: 'Manual mode: players can request Game IDs, deposits, and cashouts, and Admins process them manually from Cashier Queue.',
+  },
+];
+
+export function resolvePresetForGame(game: any): {
+  provider: string;
+  authMode: GameAuthMode;
+  idLabel: string;
+  idPlaceholder: string;
+  secretLabel: string;
+  secretPlaceholder: string;
+  helperText: string;
+  poster?: string;
+} {
+  const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
+  const slug = String(game?.slug || '').toLowerCase().trim();
+  const name = String(game?.name || '').toLowerCase().trim();
+  const baseUrl = String(game?.apiConfig?.baseUrl || '').toLowerCase().trim();
+
+  const explicitGeneric = GENERIC_PROTOCOLS.find((g) => g.provider === provider);
+  const preset = explicitGeneric
+    ? undefined
+    : GAME_API_PRESETS.find((p) => p.provider === provider) ||
+      GAME_API_PRESETS.find((p) => slug && p.slug === slug) ||
+      GAME_API_PRESETS.find((p) => {
+        if (!baseUrl || !p.baseUrl) return false;
+        try {
+          return baseUrl.includes(new URL(p.baseUrl).hostname);
+        } catch {
+          return false;
+        }
+      }) ||
+      GAME_API_PRESETS.find(
+        (p) => name && name.includes(p.name.toLowerCase().replace(' 777', '').replace(' 999', ''))
+      );
+
+  if (preset) return preset;
+
+  const generic =
+    explicitGeneric ||
+    (game?.apiConfig?.isConnected === false ? GENERIC_PROTOCOLS[2] : GENERIC_PROTOCOLS[0]);
+
+  return {
+    provider: generic.provider,
+    authMode: generic.authMode,
+    idLabel: generic.idLabel,
+    idPlaceholder: generic.idPlaceholder,
+    secretLabel: generic.secretLabel,
+    secretPlaceholder: generic.secretPlaceholder,
+    helperText: generic.helperText,
+  };
+}

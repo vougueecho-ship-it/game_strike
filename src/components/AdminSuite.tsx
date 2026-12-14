@@ -6,6 +6,8 @@ import {
   Copy,
   Database,
   Download,
+  Eye,
+  EyeOff,
   Gamepad2,
   ImagePlus,
   Landmark,
@@ -30,6 +32,12 @@ import { apiFetch, createRealtimeSocket, enableLockScreenPush } from '../service
 import { gamePosterUrl } from '../utils/gamePosterUrl';
 import { prepareGamePosterDataUrl } from '../utils/prepareGamePosterDataUrl';
 import { ChatMessageText } from './ChatMessageText';
+import {
+  GAME_API_PRESETS,
+  GENERIC_PROTOCOLS,
+  GameApiPreset,
+  resolvePresetForGame,
+} from '../data/gameApiPresets';
 
 interface AdminSuiteProps {
   darkMode: boolean;
@@ -107,6 +115,10 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
 
   // API config editing state
   const [editingGame, setEditingGame] = useState<any | null>(null);
+  const [showGameSecret, setShowGameSecret] = useState(false);
+  const [showGameAdvanced, setShowGameAdvanced] = useState(false);
+  const [testingGameApi, setTestingGameApi] = useState(false);
+  const [gameTestStatus, setGameTestStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [editingGateway, setEditingGateway] = useState<any | null>(null);
   const [saveBanner, setSaveBanner] = useState('');
   const [rules, setRules] = useState({
@@ -377,16 +389,128 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
         ''
     );
 
+  const openAddGameFromPreset = (preset?: GameApiPreset) => {
+    setPosterPreviewBust(Date.now());
+    setShowGameSecret(false);
+    setGameTestStatus(null);
+    if (preset) {
+      setShowGameAdvanced(false);
+      setEditingGame({
+        isNew: true,
+        slug: preset.slug,
+        name: preset.name,
+        tag: 'Official API',
+        category: preset.category,
+        platforms: ['Web', 'iOS', 'Android'],
+        minDeposit: 5,
+        initials: preset.name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'GS',
+        imageUrl: preset.poster,
+        downloadUrl: preset.downloadUrl || '',
+        playerLink: preset.playerLink || '',
+        accentFrom: preset.accentFrom,
+        accentTo: preset.accentTo,
+        enabled: true,
+        apiConfig: {
+          provider: preset.provider,
+          baseUrl: preset.baseUrl,
+          apiKey: '',
+          apiSecret: '',
+          agentId: '',
+          isConnected: true,
+        },
+      });
+      return;
+    }
+    setShowGameAdvanced(true);
+    const first = GAME_API_PRESETS[4];
+    setEditingGame({
+      isNew: true,
+      slug: '',
+      name: '',
+      tag: 'Official API',
+      category: 'Hot',
+      platforms: ['Web', 'iOS', 'Android'],
+      minDeposit: 5,
+      initials: 'GS',
+      imageUrl: '',
+      downloadUrl: '',
+      playerLink: '',
+      accentFrom: first.accentFrom,
+      accentTo: first.accentTo,
+      enabled: true,
+      apiConfig: {
+        provider: 'agent-jwt',
+        baseUrl: '',
+        apiKey: '',
+        apiSecret: '',
+        agentId: '',
+        isConnected: true,
+      },
+    });
+  };
+
+  const handleTestGameConnection = async () => {
+    if (!token || !editingGame) return;
+    setTestingGameApi(true);
+    setGameTestStatus(null);
+    try {
+      const slug = gameSlugFromDraft(editingGame);
+      const res = await apiFetch<{ ok: boolean; agentBalance?: string | number }>(
+        '/api/admin/games/test-connection',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            slug,
+            name: editingGame.name,
+            apiConfig: editingGame.apiConfig,
+          }),
+        },
+        token
+      );
+      const bal = res.agentBalance ?? '0';
+      if (slug) setAgentBalances((prev) => ({ ...prev, [slug]: String(bal) }));
+      setGameTestStatus({ ok: true, text: `✅ API Connected! Store Balance: ${bal}` });
+    } catch (err: any) {
+      setGameTestStatus({ ok: false, text: `⚠️ ${err.message || 'Connection failed'}` });
+    } finally {
+      setTestingGameApi(false);
+    }
+  };
+
+  const handleDeleteGame = async (g: any) => {
+    if (!token || !g?.slug) return;
+    if (!window.confirm(`Delete "${g.name}" from the lobby & admin panel?`)) return;
+    await apiFetch(`/api/admin/games/${g.slug}`, { method: 'DELETE' }, token);
+    await loadOverview(token);
+    setSaveBanner(`${g.name} removed.`);
+    setTimeout(() => setSaveBanner(''), 3000);
+  };
+
   const handleSaveGameApi = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token || !editingGame) return;
     const slug = gameSlugFromDraft(editingGame);
-    const payload = { ...editingGame, slug };
+    const { isNew: _isNew, ...cleanDraft } = editingGame;
+    const payload = { ...cleanDraft, slug };
     await apiFetch(`/api/admin/games/${slug}`, { method: 'PUT', body: JSON.stringify(payload) }, token);
     await loadOverview(token);
+    const isLiveApi =
+      Boolean(payload.apiConfig?.isConnected) &&
+      String(payload.apiConfig?.provider || '').toLowerCase() !== 'manual';
+    if (isLiveApi) {
+      try {
+        const balRes = await apiFetch<any>(`/api/admin/games/${slug}/agent-balance`, {}, token);
+        const bal = String(balRes.agentBalance ?? '0');
+        setAgentBalances((prev) => ({ ...prev, [slug]: bal }));
+        setSaveBanner(`✅ ${payload.name} saved & API connected! Store Balance: ${bal}`);
+      } catch (err: any) {
+        setSaveBanner(`Saved ${payload.name}, API check needs attention: ${err.message}`);
+      }
+    } else {
+      setSaveBanner(`Saved ${payload.name}.`);
+    }
     setEditingGame(null);
-    setSaveBanner(`Saved ${payload.name} (API + poster settings).`);
-    setTimeout(() => setSaveBanner(''), 3500);
+    setTimeout(() => setSaveBanner(''), 5500);
   };
 
   const handleUploadGamePoster = async (file: File | undefined) => {
@@ -1667,55 +1791,77 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
       )}
 
       {/* TAB 3: GAMES & PLUGGABLE GAME APIs */}
-      {tab === 'games' && (
+      {tab === 'games' && (() => {
+        const addedSlugs = new Set(games.map((g) => String(g.slug || '').toLowerCase()));
+        const availablePresets = GAME_API_PRESETS.filter((p) => !addedSlugs.has(p.slug));
+        const activeMeta = editingGame ? resolvePresetForGame(editingGame) : null;
+
+        return (
         <div className="admin-scroll-body">
           <div className="games-container" style={{ maxWidth: 1200, paddingTop: 20 }}>
           <div className="section-head">
             <div>
-              <h2>Games & Pluggable Game APIs</h2>
-              <p>All static games have been cleared. Add only the real games whose APIs you connect.</p>
+              <h2>Games &amp; Pluggable Game APIs</h2>
+              <p>Connect Juwa, Game Vault, Vegas Sweep, Fire Kirin, Cash Frenzy, Cash Machine, Lucky Stars, Mafia, Mr. All In One, Noble, or Vegas Roll with each game&apos;s required credentials.</p>
             </div>
             <button
               type="button"
               className="btn-primary"
               style={{ padding: '9px 15px', fontSize: '0.84rem' }}
-              onClick={() =>
-                setEditingGame({
-                  slug: '',
-                  name: '',
-                  tag: 'Live API',
-                  category: 'Hot',
-                  platforms: ['Web', 'iOS', 'Android'],
-                  minDeposit: 10,
-                  initials: 'GS',
-                  imageUrl: '',
-                  downloadUrl: '',
-                  playerLink: '',
-                  accentFrom: '#2563EB',
-                  accentTo: '#06B6D4',
-                  enabled: true,
-                  apiConfig: {
-                    provider: 'custom',
-                    baseUrl: '',
-                    apiKey: '',
-                    agentId: '',
-                    isConnected: true,
-                  },
-                })
-              }
+              onClick={() => openAddGameFromPreset()}
             >
               <Gamepad2 size={15} />
               <span>+ Add Game with API</span>
             </button>
           </div>
 
+          {availablePresets.length > 0 && (
+            <div
+              className="wallet-panel"
+              style={{ marginBottom: 18, padding: '14px 16px' }}
+            >
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                ⚡ 1-Click Quick Add from Your API Docs (Auto Poster + Protocol Pre-filled)
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {availablePresets.map((preset) => (
+                  <button
+                    key={preset.slug}
+                    type="button"
+                    className="btn-secondary"
+                    style={{
+                      padding: '7px 12px',
+                      fontSize: '0.8rem',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 7,
+                    }}
+                    onClick={() => openAddGameFromPreset(preset)}
+                  >
+                    <img
+                      src={preset.poster}
+                      alt=""
+                      style={{ width: 20, height: 26, borderRadius: 4, objectFit: 'cover' }}
+                    />
+                    <span>+ {preset.name}</span>
+                    <span className="mono" style={{ fontSize: '0.68rem', opacity: 0.7 }}>
+                      ({preset.authMode === 'agent-jwt' ? 'JWT' : preset.authMode === 'firekirin' ? 'FK' : 'MD5'})
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {games.length === 0 ? (
             <div className="wallet-panel" style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--text-muted)' }}>
-              No games added yet. Click <strong>+ Add Game with API</strong> above (or send your game API documentation) to connect your first game.
+              No games added yet. Click <strong>+ Add Game with API</strong> or pick a preset above to connect your first game.
             </div>
           ) : (
             <div className="admin-api-grid">
-              {games.map((g) => (
+              {games.map((g) => {
+                const meta = resolvePresetForGame(g);
+                return (
                 <div key={g.slug} className="admin-api-card">
                   {g.imageUrl ? (
                     <div
@@ -1745,11 +1891,11 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                           {g.name}
                         </strong>
                         <span className={`status-pill ${g.apiConfig?.isConnected ? 'verified' : 'processing'}`}>
-                          {g.apiConfig?.isConnected ? 'API Connected' : 'Pending API'}
+                          {g.apiConfig?.isConnected ? 'API Connected' : 'Manual Mode'}
                         </span>
                       </div>
                       <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                        {g.category || 'Gaming Platform'} • Min ${g.minDeposit || 5}
+                        {g.category || 'Gaming Platform'} • Min ${g.minDeposit || 5} • {meta.authMode.toUpperCase()}
                       </div>
                     </div>
                   </div>
@@ -1760,7 +1906,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                       <code className="mono">{g.apiConfig?.baseUrl || 'Manual Game'}</code>
                     </div>
                     <div className="admin-api-meta-row">
-                      <span>Agent ID</span>
+                      <span>{meta.idLabel.split(' (')[0]}</span>
                       <code className="mono">{g.apiConfig?.agentId || 'Set in .env / modal'}</code>
                     </div>
                     {agentBalances[g.slug] !== undefined && (
@@ -1779,7 +1925,12 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                       className="btn-secondary"
                       style={{ flex: 1, padding: '10px 10px', fontSize: '0.8rem' }}
                       onClick={() => {
-                        setPosterPreviewBust(Date.now());
+                        const isKnown = GAME_API_PRESETS.some(
+                          (p) => p.provider === (g.apiConfig?.provider || '') || p.slug === g.slug
+                        );
+                        setShowGameSecret(false);
+                        setGameTestStatus(null);
+                        setShowGameAdvanced(!isKnown);
                         setEditingGame(JSON.parse(JSON.stringify(g)));
                       }}
                     >
@@ -1797,13 +1948,29 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                         <span>Store Bal</span>
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      title="Delete game"
+                      style={{ padding: '10px 10px', fontSize: '0.8rem', color: '#dc2626' }}
+                      onClick={() => handleDeleteGame(g)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
-          {editingGame && (
+          {editingGame && activeMeta && (() => {
+            const isPresetGame = GAME_API_PRESETS.some(
+              (p) => p.provider === (editingGame.apiConfig?.provider || activeMeta.provider)
+            );
+            const showFullFields = !isPresetGame || showGameAdvanced || activeMeta.authMode === 'manual';
+
+            return (
             <div
               className="admin-form-modal-backdrop"
               onClick={(e) => {
@@ -1814,172 +1981,334 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const slug =
-                    editingGame.slug ||
-                    editingGame.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                  const slug = gameSlugFromDraft(editingGame);
                   editingGame.slug = slug;
-                  editingGame.initials = (editingGame.name || 'GS').slice(0, 2).toUpperCase();
+                  editingGame.initials = (editingGame.name || 'GS').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'GS';
                   handleSaveGameApi(e);
                 }}
                 className="wallet-panel admin-form-modal-panel"
                 onClick={(e) => e.stopPropagation()}
               >
                 <h3 style={{ fontFamily: 'var(--font-display)', marginBottom: 14 }}>
-                  {editingGame.slug ? `Plug Game API — ${editingGame.name}` : 'Add New API-Connected Game'}
+                  {editingGame.isNew
+                    ? editingGame.name
+                      ? `Connect ${editingGame.name} API`
+                      : 'Add New API-Connected Game'
+                    : `Configure ${editingGame.name}`}
                 </h3>
+
                 <div className="field-group">
-                  <label className="field-label">Game Name</label>
-                  <input
+                  <label className="field-label">Game / API Protocol Preset</label>
+                  <select
                     className="field-input"
-                    placeholder="e.g. Fire Kirin"
-                    value={editingGame.name || ''}
-                    onChange={(e) => setEditingGame({ ...editingGame, name: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label">Game slug (poster file name)</label>
-                  <input
-                    className="field-input mono"
-                    readOnly
-                    value={gameSlugFromDraft(editingGame)}
-                    style={{ opacity: 0.85 }}
-                  />
-                  <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '4px 0 0' }}>
-                    Use &quot;Upload poster image&quot; — do not type a path unless the file is already on the server.
-                  </p>
-                </div>
-                <div className="field-group">
-                  <label className="field-label">Lobby poster (Games page card)</label>
-                  {editingGame.imageUrl ? (
-                    <img
-                      key={posterPreviewBust}
-                      src={gamePosterUrl(editingGame.imageUrl, posterPreviewBust)}
-                      alt="Poster preview"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = 'none';
-                      }}
-                      onLoad={(e) => {
-                        (e.target as HTMLImageElement).style.display = 'block';
-                      }}
-                      style={{
-                        width: '100%',
-                        maxHeight: 220,
-                        objectFit: 'cover',
-                        borderRadius: 10,
-                        marginBottom: 8,
-                        border: '1px solid var(--border-subtle)',
-                      }}
-                    />
-                  ) : null}
-                  {editingGame.imageUrl ? (
-                    <p
-                      style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '0 0 8px' }}
-                      title={editingGame.imageUrl}
-                    >
-                      If preview is blank, upload a file — typing a path alone does not create the image.
-                    </p>
-                  ) : null}
-                  {!editingGame.imageUrl ? (
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 8px' }}>
-                      No poster yet — upload below or paste a URL.
-                    </p>
-                  ) : null}
-                  <input
-                    className="field-input mono"
-                    placeholder="Set automatically after upload"
-                    value={editingGame.imageUrl || ''}
-                    onChange={(e) => setEditingGame({ ...editingGame, imageUrl: e.target.value })}
-                  />
-                  <input
-                    ref={gamePosterInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    style={{ display: 'none' }}
-                    onChange={(e) => handleUploadGamePoster(e.target.files?.[0])}
-                  />
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    style={{ width: '100%', marginTop: 8, padding: '8px 12px', fontSize: '0.8rem' }}
-                    disabled={posterUploading}
-                    onClick={() => gamePosterInputRef.current?.click()}
+                    value={editingGame.apiConfig?.provider || activeMeta.provider}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setGameTestStatus(null);
+                      const chosen = GAME_API_PRESETS.find((p) => p.provider === val);
+                      if (chosen) {
+                        const prevPreset = GAME_API_PRESETS.find(
+                          (p) => p.provider === editingGame.apiConfig?.provider
+                        );
+                        const shouldReplaceMeta =
+                          editingGame.isNew || !editingGame.name || editingGame.name === prevPreset?.name;
+                        setShowGameAdvanced(false);
+                        setEditingGame({
+                          ...editingGame,
+                          name: shouldReplaceMeta ? chosen.name : editingGame.name,
+                          slug: editingGame.isNew ? chosen.slug : editingGame.slug,
+                          category: shouldReplaceMeta ? chosen.category : editingGame.category,
+                          accentFrom: chosen.accentFrom,
+                          accentTo: chosen.accentTo,
+                          imageUrl:
+                            !editingGame.imageUrl || editingGame.imageUrl === prevPreset?.poster
+                              ? chosen.poster
+                              : editingGame.imageUrl,
+                          downloadUrl:
+                            !editingGame.downloadUrl || editingGame.downloadUrl === prevPreset?.downloadUrl
+                              ? chosen.downloadUrl
+                              : editingGame.downloadUrl,
+                          playerLink:
+                            !editingGame.playerLink && chosen.playerLink
+                              ? chosen.playerLink
+                              : editingGame.playerLink,
+                          apiConfig: {
+                            ...editingGame.apiConfig,
+                            provider: chosen.provider,
+                            baseUrl: chosen.baseUrl,
+                            isConnected: true,
+                          },
+                        });
+                      } else {
+                        const gen = GENERIC_PROTOCOLS.find((g) => g.provider === val);
+                        setShowGameAdvanced(true);
+                        setEditingGame({
+                          ...editingGame,
+                          apiConfig: {
+                            ...editingGame.apiConfig,
+                            provider: val,
+                            isConnected: gen?.authMode !== 'manual',
+                          },
+                        });
+                      }
+                    }}
                   >
-                    <ImagePlus size={14} />
-                    <span>{posterUploading ? 'Uploading…' : 'Upload poster image'}</span>
-                  </button>
+                    <optgroup label="Pre-configured API Games (Docs Included)">
+                      {GAME_API_PRESETS.map((p) => (
+                        <option key={p.provider} value={p.provider}>
+                          {p.name} ({p.authMode === 'agent-jwt' ? 'Agent Login + Bearer JWT' : p.authMode === 'firekirin' ? 'Fire Kirin .ashx Sign' : 'Juwa MD5'})
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Custom / Generic Protocols">
+                      {GENERIC_PROTOCOLS.map((g) => (
+                        <option key={g.provider} value={g.provider}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
                 </div>
-                <div className="field-group">
-                  <label className="field-label">App download link</label>
-                  <input
-                    className="field-input"
-                    placeholder="https://..."
-                    value={editingGame.downloadUrl || ''}
-                    onChange={(e) => setEditingGame({ ...editingGame, downloadUrl: e.target.value })}
-                  />
+
+                {isPresetGame && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 12,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      background: 'var(--bg-surface-soft)',
+                      border: '1px solid var(--border-subtle)',
+                      marginBottom: 12,
+                    }}
+                  >
+                    {(editingGame.imageUrl || activeMeta.poster) && (
+                      <img
+                        key={posterPreviewBust}
+                        src={gamePosterUrl(editingGame.imageUrl || activeMeta.poster, posterPreviewBust)}
+                        alt={editingGame.name}
+                        style={{ width: 46, height: 60, objectFit: 'cover', borderRadius: 7, flexShrink: 0 }}
+                      />
+                    )}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>{editingGame.name}</div>
+                      <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {editingGame.apiConfig?.baseUrl || 'Manual'}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: '#4ade80', marginTop: 2 }}>
+                        Poster &amp; API Endpoint auto-configured
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ padding: '6px 10px', fontSize: '0.72rem', flexShrink: 0 }}
+                      onClick={() => setShowGameAdvanced((v) => !v)}
+                    >
+                      {showGameAdvanced ? 'Hide Extras' : 'Edit Poster / Links'}
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: 'rgba(59, 130, 246, 0.1)',
+                    border: '1px solid rgba(59, 130, 246, 0.25)',
+                    fontSize: '0.78rem',
+                    color: 'var(--text-secondary)',
+                    marginBottom: 12,
+                  }}
+                >
+                  {activeMeta.helperText}
                 </div>
-                <div className="field-group">
-                  <label className="field-label">Player link (web play)</label>
-                  <input
-                    className="field-input"
-                    placeholder="https://play.example.com — chat sends this for “game link”"
-                    value={editingGame.playerLink || ''}
-                    onChange={(e) => setEditingGame({ ...editingGame, playerLink: e.target.value })}
-                  />
-                  <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '4px 0 0' }}>
-                    Support auto-replies with this URL when players ask for a game link. App download is only sent if they ask
-                    to download/install.
-                  </p>
-                </div>
-                <div className="field-group">
-                  <label className="field-label">API Base URL</label>
-                  <input
-                    className="field-input mono"
-                    placeholder="https://api.gameprovider.com/v1"
-                    value={editingGame.apiConfig?.baseUrl || ''}
-                    onChange={(e) =>
-                      setEditingGame({
-                        ...editingGame,
-                        apiConfig: { ...editingGame.apiConfig, baseUrl: e.target.value },
-                      })
-                    }
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label">Agent ID</label>
-                  <input
-                    className="field-input mono"
-                    placeholder="200398"
-                    value={editingGame.apiConfig?.agentId || ''}
-                    onChange={(e) =>
-                      setEditingGame({
-                        ...editingGame,
-                        apiConfig: { ...editingGame.apiConfig, agentId: e.target.value },
-                      })
-                    }
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label">API Secret (MD5 key)</label>
-                  <input
-                    className="field-input mono"
-                    type="password"
-                    autoComplete="off"
-                    placeholder="32-char secret from agent panel"
-                    value={editingGame.apiConfig?.apiSecret || editingGame.apiConfig?.apiKey || ''}
-                    onChange={(e) =>
-                      setEditingGame({
-                        ...editingGame,
-                        apiConfig: {
-                          ...editingGame.apiConfig,
-                          apiSecret: e.target.value,
-                          apiKey: e.target.value,
-                        },
-                      })
-                    }
-                  />
-                </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, fontSize: '0.86rem' }}>
+
+                {activeMeta.authMode !== 'manual' && (
+                  <>
+                    <div className="field-group">
+                      <label className="field-label">{activeMeta.idLabel}</label>
+                      <input
+                        className="field-input mono"
+                        placeholder={activeMeta.idPlaceholder}
+                        value={editingGame.apiConfig?.agentId || ''}
+                        onChange={(e) => {
+                          setGameTestStatus(null);
+                          setEditingGame({
+                            ...editingGame,
+                            apiConfig: { ...editingGame.apiConfig, agentId: e.target.value },
+                          });
+                        }}
+                        required={Boolean(editingGame.apiConfig?.isConnected)}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label">{activeMeta.secretLabel}</label>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <input
+                          className="field-input mono"
+                          style={{ flex: 1 }}
+                          type={showGameSecret ? 'text' : 'password'}
+                          autoComplete="off"
+                          placeholder={activeMeta.secretPlaceholder}
+                          value={editingGame.apiConfig?.apiSecret || editingGame.apiConfig?.apiKey || ''}
+                          onChange={(e) => {
+                            setGameTestStatus(null);
+                            setEditingGame({
+                              ...editingGame,
+                              apiConfig: {
+                                ...editingGame.apiConfig,
+                                apiSecret: e.target.value,
+                                apiKey: e.target.value,
+                              },
+                            });
+                          }}
+                          required={Boolean(editingGame.apiConfig?.isConnected)}
+                        />
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: '0 10px' }}
+                          title={showGameSecret ? 'Hide secret' : 'Show secret'}
+                          onClick={() => setShowGameSecret((v) => !v)}
+                        >
+                          {showGameSecret ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {showFullFields && (
+                  <>
+                    {activeMeta.authMode !== 'manual' && (
+                      <div className="field-group">
+                        <label className="field-label">API Base URL</label>
+                        <input
+                          className="field-input mono"
+                          placeholder="https://agentserver..."
+                          value={editingGame.apiConfig?.baseUrl || ''}
+                          onChange={(e) => {
+                            setGameTestStatus(null);
+                            setEditingGame({
+                              ...editingGame,
+                              apiConfig: { ...editingGame.apiConfig, baseUrl: e.target.value },
+                            });
+                          }}
+                          required={Boolean(editingGame.apiConfig?.isConnected)}
+                        />
+                      </div>
+                    )}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                      <div className="field-group">
+                        <label className="field-label">Game Name</label>
+                        <input
+                          className="field-input"
+                          placeholder="e.g. Cash Frenzy"
+                          value={editingGame.name || ''}
+                          onChange={(e) => setEditingGame({ ...editingGame, name: e.target.value })}
+                          required
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label className="field-label">Category &amp; Min ($)</label>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <select
+                            className="field-input"
+                            value={editingGame.category || 'Hot'}
+                            onChange={(e) => setEditingGame({ ...editingGame, category: e.target.value })}
+                          >
+                            <option value="Hot">Hot</option>
+                            <option value="Slots">Slots</option>
+                            <option value="Fish Tables">Fish Tables</option>
+                            <option value="Sweeps">Sweeps</option>
+                          </select>
+                          <input
+                            className="field-input mono"
+                            type="number"
+                            min={1}
+                            style={{ width: 70 }}
+                            value={editingGame.minDeposit ?? 5}
+                            onChange={(e) =>
+                              setEditingGame({ ...editingGame, minDeposit: Math.max(1, Number(e.target.value) || 5) })
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="field-group">
+                      <label className="field-label">Lobby poster (auto-assigned or upload custom)</label>
+                      {(editingGame.imageUrl || activeMeta.poster) ? (
+                        <img
+                          key={posterPreviewBust}
+                          src={gamePosterUrl(editingGame.imageUrl || activeMeta.poster, posterPreviewBust)}
+                          alt="Poster preview"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = 'none';
+                          }}
+                          onLoad={(e) => {
+                            (e.target as HTMLImageElement).style.display = 'block';
+                          }}
+                          style={{
+                            width: '100%',
+                            maxHeight: 200,
+                            objectFit: 'cover',
+                            borderRadius: 10,
+                            marginBottom: 8,
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        />
+                      ) : null}
+                      <input
+                        className="field-input mono"
+                        placeholder="Auto-assigned from game preset, or upload below"
+                        value={editingGame.imageUrl || ''}
+                        onChange={(e) => setEditingGame({ ...editingGame, imageUrl: e.target.value })}
+                      />
+                      <input
+                        ref={gamePosterInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        style={{ display: 'none' }}
+                        onChange={(e) => handleUploadGamePoster(e.target.files?.[0])}
+                      />
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ width: '100%', marginTop: 8, padding: '8px 12px', fontSize: '0.8rem' }}
+                        disabled={posterUploading}
+                        onClick={() => gamePosterInputRef.current?.click()}
+                      >
+                        <ImagePlus size={14} />
+                        <span>{posterUploading ? 'Uploading…' : 'Upload Custom Poster Image'}</span>
+                      </button>
+                    </div>
+
+                    <div className="field-group">
+                      <label className="field-label">App download link (optional)</label>
+                      <input
+                        className="field-input"
+                        placeholder="https://..."
+                        value={editingGame.downloadUrl || ''}
+                        onChange={(e) => setEditingGame({ ...editingGame, downloadUrl: e.target.value })}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label">Player web link (optional)</label>
+                      <input
+                        className="field-input"
+                        placeholder="https://play.example.com"
+                        value={editingGame.playerLink || ''}
+                        onChange={(e) => setEditingGame({ ...editingGame, playerLink: e.target.value })}
+                      />
+                    </div>
+                  </>
+                )}
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, fontSize: '0.86rem' }}>
                   <input
                     type="checkbox"
                     checked={Boolean(editingGame.apiConfig?.isConnected)}
@@ -1990,18 +2319,53 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                       })
                     }
                   />
-                  Enable Live API Calls
+                  Enable Live API Calls (uncheck for Manual Admin Queue)
                 </label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="submit" className="btn-primary" style={{ flex: 1 }}>Save Game API</button>
-                  <button type="button" className="btn-secondary" onClick={() => setEditingGame(null)}>Cancel</button>
+
+                {gameTestStatus && (
+                  <div
+                    style={{
+                      padding: '9px 12px',
+                      borderRadius: 9,
+                      marginBottom: 12,
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      background: gameTestStatus.ok ? 'rgba(34, 197, 94, 0.14)' : 'rgba(239, 68, 68, 0.14)',
+                      color: gameTestStatus.ok ? '#4ade80' : '#f87171',
+                      border: `1px solid ${gameTestStatus.ok ? 'rgba(34, 197, 94, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
+                    }}
+                  >
+                    {gameTestStatus.text}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {activeMeta.authMode !== 'manual' && Boolean(editingGame.apiConfig?.isConnected) && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={testingGameApi}
+                      onClick={handleTestGameConnection}
+                    >
+                      <RefreshCw size={14} />
+                      <span>{testingGameApi ? 'Testing...' : 'Test API'}</span>
+                    </button>
+                  )}
+                  <button type="submit" className="btn-primary" style={{ flex: 1 }}>
+                    {activeMeta.authMode === 'manual' ? 'Save Manual Game' : 'Save & Connect API'}
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => setEditingGame(null)}>
+                    Cancel
+                  </button>
                 </div>
               </form>
             </div>
-          )}
+            );
+          })()}
         </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 4: PAYMENT GATEWAY APIs */}
       {tab === 'gateways' && (

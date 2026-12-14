@@ -2454,6 +2454,44 @@ function saveGamePosterFromDataUrl(slug, raw) {
   return `/games/${fileName}`;
 }
 
+const DEFAULT_GAME_POSTERS = {
+  'juwa-777': '/games/juwa-official.png',
+  'juwa-2-0': '/games/juwa-2-0-poster.jpg',
+  'game-vault-999': '/games/vault-bg.jpg',
+  'vegas-sweep': '/games/vegas-sweep-poster.jpg',
+  'fire-kirin': '/games/fire-kirin-poster.jpg',
+  'cash-frenzy': '/games/cash-frenzy-poster.jpg',
+  'cash-machine': '/games/cash-machine-poster.jpg',
+  'lucky-stars': '/games/lucky-stars-poster.jpg',
+  mafia: '/games/mafia-poster.jpg',
+  'mafia-777': '/games/mafia-poster.jpg',
+  'mr-all-in-one': '/games/mr-all-in-one-poster.jpg',
+  noble: '/games/noble-poster.jpg',
+  'noble-777': '/games/noble-poster.jpg',
+  'vegas-roll': '/games/vegas-roll-poster.jpg',
+};
+
+function resolveDefaultGamePoster(slug, name = '', provider = '') {
+  const s = String(slug || '').toLowerCase().trim();
+  if (DEFAULT_GAME_POSTERS[s]) return DEFAULT_GAME_POSTERS[s];
+  const p = String(provider || '').toLowerCase().trim();
+  const n = String(name || '').toLowerCase().trim();
+  const combined = `${s} ${n} ${p}`;
+  if (combined.includes('fire kirin') || combined.includes('firekirin')) return '/games/fire-kirin-poster.jpg';
+  if (combined.includes('cash frenzy') || combined.includes('cashfrenzy')) return '/games/cash-frenzy-poster.jpg';
+  if (combined.includes('cash machine') || combined.includes('cashmachine')) return '/games/cash-machine-poster.jpg';
+  if (combined.includes('lucky star') || combined.includes('luckystars')) return '/games/lucky-stars-poster.jpg';
+  if (combined.includes('mafia')) return '/games/mafia-poster.jpg';
+  if (combined.includes('all in one') || combined.includes('mrallinone')) return '/games/mr-all-in-one-poster.jpg';
+  if (combined.includes('noble')) return '/games/noble-poster.jpg';
+  if (combined.includes('vegas roll') || combined.includes('vegasroll')) return '/games/vegas-roll-poster.jpg';
+  if (combined.includes('vegas sweep') || combined.includes('vegassweep')) return '/games/vegas-sweep-poster.jpg';
+  if (combined.includes('juwa 2') || combined.includes('juwa2')) return '/games/juwa-2-0-poster.jpg';
+  if (combined.includes('juwa')) return '/games/juwa-official.png';
+  if (combined.includes('vault')) return '/games/vault-bg.jpg';
+  return '';
+}
+
 app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
   try {
     const slug = String(req.params.slug || '').trim().toLowerCase();
@@ -2463,6 +2501,9 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
     delete body.dataUrl;
     if (posterDataUrl) {
       body.imageUrl = saveGamePosterFromDataUrl(slug, posterDataUrl);
+    } else if (!String(body.imageUrl || '').trim()) {
+      const autoPoster = resolveDefaultGamePoster(slug, body.name, body.apiConfig?.provider);
+      if (autoPoster) body.imageUrl = autoPoster;
     }
     const isVegas =
       slug === 'vegas-sweep' ||
@@ -2521,8 +2562,23 @@ app.delete('/api/admin/games/:slug', requireAdmin, async (req, res) => {
 });
 
 // =========================================================
-// LIVE GAME API OPERATIONS (Juwa, Game Vault, Vegas Sweep & plugged game APIs)
+// LIVE GAME API OPERATIONS (Juwa, Game Vault, Vegas Sweep, Fire Kirin & Agent-JWT APIs)
 // =========================================================
+app.post('/api/admin/games/test-connection', requireAdmin, async (req, res) => {
+  try {
+    const slug = String(req.body?.slug || '').trim().toLowerCase();
+    const name = String(req.body?.name || '').trim();
+    let apiConfig = { ...(req.body?.apiConfig || {}) };
+    if (slug) {
+      apiConfig = await preserveMaskedGameApiSecrets(slug, apiConfig);
+    }
+    const data = await getGameAgentBalance({ slug, name, apiConfig });
+    res.json({ ok: true, game: name || slug, ...data });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
 app.get('/api/admin/games/:slug/agent-balance', requireAdmin, async (req, res) => {
   try {
     const game = await db.findGameByNameOrSlug(req.params.slug);

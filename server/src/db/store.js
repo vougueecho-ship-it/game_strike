@@ -47,7 +47,7 @@ const SEED_GAMES = [
     accentFrom: '#7C3AED',
     accentTo: '#2563EB',
     initials: 'J2',
-    imageUrl: '',
+    imageUrl: '/games/juwa-2-0-poster.jpg',
     downloadUrl: process.env.JUWA2_DOWNLOAD_URL || 'https://juwa2.com',
     enabled: true,
     apiConfig: {
@@ -95,7 +95,7 @@ const SEED_GAMES = [
     accentFrom: '#B91C1C',
     accentTo: '#F59E0B',
     initials: 'VS',
-    imageUrl: '',
+    imageUrl: '/games/vegas-sweep-poster.jpg',
     downloadUrl: process.env.VEGAS_SWEEP_DOWNLOAD_URL || 'https://m.lasvegassweeps.com',
     enabled: true,
     apiConfig: {
@@ -568,6 +568,12 @@ async function seedInitialData() {
     await syncAdminCredentialsFromEnv();
     for (const game of SEED_GAMES) {
       await Game.updateOne({ slug: game.slug }, { $setOnInsert: game }, { upsert: true });
+      if (game.imageUrl) {
+        await Game.updateOne(
+          { slug: game.slug, $or: [{ imageUrl: { $exists: false } }, { imageUrl: '' }] },
+          { $set: { imageUrl: game.imageUrl } }
+        );
+      }
     }
     if ((await PaymentGateway.countDocuments()) === 0) {
       await PaymentGateway.insertMany(SEED_GATEWAYS);
@@ -765,7 +771,10 @@ export const db = {
     return localState.users.find((u) => u.contact === clean) || null;
   },
   async findUserById(id) {
-    if (useMongo) return User.findById(id).lean();
+    if (useMongo) {
+      if (!mongoose.Types.ObjectId.isValid(String(id || ''))) return null;
+      return User.findById(id).lean();
+    }
     return localState.users.find((u) => String(u._id) === String(id) || u.playerCode === id) || null;
   },
   async findUserByPlayerCode(playerCode) {

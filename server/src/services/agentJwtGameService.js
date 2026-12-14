@@ -1,0 +1,325 @@
+/**
+ * Unified Agent-JWT Bearer Protocol Service
+ * Covers:
+ * - Cash Frenzy (https://agentserver.cashfrenzy777.com)
+ * - Cash Machine (https://agentserver.cashmachine777.com)
+ * - Lucky Stars (https://agent.luckystars.games)
+ * - Mafia (https://agentserver.mafia77777.com)
+ * - Mr. All In One (https://agentserver.mrallinone777.com)
+ * - Noble (https://agentserver.noble777.com)
+ * - Vegas Roll (https://backend.vegas-roll.com)
+ *
+ * Auth: POST /api/agent/login (form-data: username, password) -> Bearer JWT token
+ * Player endpoints:
+ * - GET  /api/player/playerList?limit=100&page=1
+ * - POST /api/player/insertPlayer (form-data: username, nickname, password, money)
+ * - GET  /api/player/getScore?id=<id>
+ * - POST /api/player/playerRecharge (form-data: id, balance, remark)
+ * - POST /api/player/playerWithdraw (form-data: id, balance, [winning], remark)
+ */
+
+export const AGENT_JWT_PRESETS = {
+  cashfrenzy: {
+    name: 'Cash Frenzy',
+    baseUrl: 'https://agentserver.cashfrenzy777.com',
+  },
+  cashmachine: {
+    name: 'Cash Machine',
+    baseUrl: 'https://agentserver.cashmachine777.com',
+  },
+  luckystars: {
+    name: 'Lucky Stars',
+    baseUrl: 'https://agent.luckystars.games',
+  },
+  mafia: {
+    name: 'Mafia',
+    baseUrl: 'https://agentserver.mafia77777.com',
+  },
+  mrallinone: {
+    name: 'Mr. All In One',
+    baseUrl: 'https://agentserver.mrallinone777.com',
+  },
+  noble: {
+    name: 'Noble',
+    baseUrl: 'https://agentserver.noble777.com',
+  },
+  vegasroll: {
+    name: 'Vegas Roll',
+    baseUrl: 'https://backend.vegas-roll.com',
+  },
+};
+
+const tokenCache = new Map();
+
+function resolveAgentJwtConfig(apiConfig = {}) {
+  const provider = String(apiConfig.provider || '').toLowerCase().trim();
+  const preset = AGENT_JWT_PRESETS[provider] || null;
+  const label = preset?.name || 'Agent-JWT Game';
+
+  const baseUrl = String(apiConfig.baseUrl || preset?.baseUrl || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const username = String(apiConfig.agentId || apiConfig.username || '').trim();
+  const password = String(apiConfig.apiSecret || apiConfig.apiKey || '').trim();
+
+  if (!baseUrl) {
+    throw new Error(`${label} API Base URL is missing in Admin Panel → Games & APIs.`);
+  }
+  if (!username || !password) {
+    throw new Error(
+      `${label} credentials missing: set Agent Username & Agent Password in Admin Panel → Games & APIs.`
+    );
+  }
+  return { baseUrl, username, password, provider, label };
+}
+
+export async function agentJwtLogin(apiConfig = {}, forceRefresh = false) {
+  const { baseUrl, username, password, label } = resolveAgentJwtConfig(apiConfig);
+  const cacheKey = `${baseUrl}::${username}::${password}`;
+  const cached = tokenCache.get(cacheKey);
+
+  // Use cached token if still valid for at least 60 more seconds
+  if (!forceRefresh && cached && Date.now() < cached.expiresAtMs - 60000) {
+    return { ...cached, baseUrl, username, label };
+  }
+
+  const form = new FormData();
+  form.append('username', username);
+  form.append('password', password);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(`${baseUrl}/api/agent/login`, {
+      method: 'POST',
+      body: form,
+      signal: controller.signal,
+    });
+    const json = await res.json().catch(() => null);
+    if (!json) {
+      throw new Error(`${label} login returned non-JSON (HTTP ${res.status})`);
+    }
+    const statusOk = Number(json.status_code ?? res.status) === 200;
+    if (!statusOk || !json.data?.token) {
+      throw new Error(`${label} login failed: ${json.message || `HTTP ${res.status}`}`);
+    }
+
+    const expiresSec = Number(json.data.expires_time || 0);
+    const expiresAtMs =
+      expiresSec > 1e9 ? expiresSec * 1000 : Date.now() + 25 * 60 * 1000;
+
+    const session = {
+      token: String(json.data.token),
+      money: String(json.data.money ?? '0'),
+      userName: String(json.data.userName || username),
+      expiresAtMs,
+    };
+    tokenCache.set(cacheKey, session);
+    return { ...session, baseUrl, username, label };
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error(`${label} login request timed out.`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callAgentJwt(method, pathAndQuery, formFields = null, apiConfig = {}, retry = 0) {
+  const session = await agentJwtLogin(apiConfig, retry > 0);
+  const url = `${session.baseUrl}${pathAndQuery.startsWith('/') ? pathAndQuery : `/${pathAndQuery}`}`;
+
+  const options = {
+    method,
+    headers: {
+      Authorization: `Bearer ${session.token}`,
+    },
+  };
+
+  if (formFields && method !== 'GET') {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(formFields)) {
+      if (v !== undefined && v !== null) {
+        form.append(k, String(v));
+      }
+    }
+    options.body = form;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  options.signal = controller.signal;
+
+  try {
+    const res = await fetch(url, options);
+    const json = await res.json().catch(() => null);
+
+    if ((res.status === 401 || Number(json?.status_code) === 401) && retry === 0) {
+      return callAgentJwt(method, pathAndQuery, formFields, apiConfig, 1);
+    }
+
+    if (!json) {
+      throw new Error(`${session.label} returned non-JSON (HTTP ${res.status})`);
+    }
+
+    const code = Number(json.status_code ?? (res.ok ? 200 : res.status));
+    if (code !== 200 || Number(json.code) === 1) {
+      throw new Error(json.message || `${session.label} API error (status ${code})`);
+    }
+    return json;
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error(`${session.label} API request timed out.`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function sanitizeAgentJwtAccount(rawAccount) {
+  let clean = String(rawAccount || '').replace(/[^a-zA-Z0-9_]/g, '');
+  if (clean.length < 5) {
+    clean = `gs_${clean}`.padEnd(6, '0');
+  }
+  return clean.slice(0, 24);
+}
+
+export async function agentJwtFindPlayerByAccount(accountName, apiConfig = {}) {
+  const target = String(accountName || '').trim().toLowerCase();
+  if (!target) return null;
+
+  const limit = 100;
+  for (let page = 1; page <= 25; page += 1) {
+    const res = await callAgentJwt(
+      'GET',
+      `/api/player/playerList?limit=${limit}&page=${page}`,
+      null,
+      apiConfig
+    );
+    const rows = Array.isArray(res.data) ? res.data : [];
+    const match = rows.find((row) => {
+      const acc = String(row.Account ?? row.account ?? row.username ?? '')
+        .trim()
+        .toLowerCase();
+      return acc === target || String(row.id) === target;
+    });
+    if (match) return match;
+    if (rows.length < limit) break;
+  }
+  return null;
+}
+
+export async function agentJwtResolvePlayerId(userIdOrAccount, apiConfig = {}) {
+  const str = String(userIdOrAccount || '').trim();
+  if (!str) throw new Error('Player ID or username is required.');
+  if (/^\d+$/.test(str)) return str;
+
+  const found = await agentJwtFindPlayerByAccount(str, apiConfig);
+  if (!found?.id) {
+    throw new Error(`Player "${str}" was not found in game store playerList.`);
+  }
+  return String(found.id);
+}
+
+export async function agentJwtAddUser({ account, nickname = '-', loginPwd }, apiConfig = {}) {
+  const cleanAccount = sanitizeAgentJwtAccount(account);
+  const pwd = String(loginPwd || '123456');
+
+  const res = await callAgentJwt(
+    'POST',
+    '/api/player/insertPlayer',
+    {
+      username: cleanAccount,
+      nickname: String(nickname || '-').slice(0, 24) || '-',
+      password: pwd,
+      money: '0',
+    },
+    apiConfig
+  );
+
+  let playerId = res.data?.id ? String(res.data.id) : '';
+  const createdAccount = String(res.data?.account || cleanAccount);
+
+  if (!playerId) {
+    try {
+      const found = await agentJwtFindPlayerByAccount(createdAccount, apiConfig);
+      if (found?.id) playerId = String(found.id);
+    } catch {
+      // Non-fatal: playerId can be resolved later by account name
+    }
+  }
+
+  return {
+    accountName: createdAccount,
+    userId: playerId || createdAccount,
+    loginPwd: pwd,
+  };
+}
+
+export async function agentJwtGetAgentBalance(apiConfig = {}) {
+  const session = await agentJwtLogin(apiConfig, true);
+  return { agentBalance: session.money };
+}
+
+export async function agentJwtGetPlayerBalance(userIdOrAccount, apiConfig = {}) {
+  const playerId = await agentJwtResolvePlayerId(userIdOrAccount, apiConfig);
+  const res = await callAgentJwt(
+    'GET',
+    `/api/player/getScore?id=${encodeURIComponent(playerId)}`,
+    null,
+    apiConfig
+  );
+  return {
+    userId: playerId,
+    username: res.data?.username || '',
+    userBalance: Number(res.data?.balance ?? 0),
+    isInGame: Boolean(res.data?.is_game),
+    winning: res.data?.winning !== undefined ? Number(res.data.winning) : undefined,
+  };
+}
+
+export async function agentJwtRecharge({ userIdOrAccount, amount, orderId }, apiConfig = {}) {
+  const playerId = await agentJwtResolvePlayerId(userIdOrAccount, apiConfig);
+  const cleanAmount = String(Number(amount));
+  const res = await callAgentJwt(
+    'POST',
+    '/api/player/playerRecharge',
+    {
+      id: playerId,
+      balance: cleanAmount,
+      remark: String(orderId || 'GameStrike Load'),
+    },
+    apiConfig
+  );
+  return res.data;
+}
+
+export async function agentJwtWithdraw({ userIdOrAccount, amount, orderId }, apiConfig = {}) {
+  const playerId = await agentJwtResolvePlayerId(userIdOrAccount, apiConfig);
+  const cleanAmount = Number(amount);
+
+  const body = {
+    id: playerId,
+    balance: String(cleanAmount),
+    remark: String(orderId || 'GameStrike Redeem'),
+  };
+
+  // Noble supports/uses a `winning` deduction limit field on playerWithdraw
+  const baseLower = String(apiConfig.baseUrl || '').toLowerCase();
+  const providerLower = String(apiConfig.provider || '').toLowerCase();
+  if (providerLower === 'noble' || baseLower.includes('noble777')) {
+    try {
+      const score = await agentJwtGetPlayerBalance(playerId, apiConfig);
+      if (score.winning !== undefined) {
+        body.winning = String(Math.max(0, Math.min(Number(score.winning || 0), cleanAmount)));
+      }
+    } catch {
+      // Proceed without overriding winning if getScore fails
+    }
+  }
+
+  const res = await callAgentJwt('POST', '/api/player/playerWithdraw', body, apiConfig);
+  return res.data;
+}

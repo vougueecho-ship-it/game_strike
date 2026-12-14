@@ -7,9 +7,82 @@ import {
   juwaResetPassword,
   juwaWithdraw,
 } from './juwaService.js';
+import {
+  fireKirinAddUser,
+  fireKirinGetAgentBalance,
+  fireKirinGetPlayerBalance,
+  fireKirinRecharge,
+  fireKirinResetPassword,
+  fireKirinWithdraw,
+} from './fireKirinService.js';
+import {
+  agentJwtAddUser,
+  agentJwtGetAgentBalance,
+  agentJwtGetPlayerBalance,
+  agentJwtRecharge,
+  agentJwtWithdraw,
+} from './agentJwtGameService.js';
+
+const AGENT_JWT_PROVIDERS = new Set([
+  'agent-jwt',
+  'cashfrenzy',
+  'cashmachine',
+  'luckystars',
+  'mafia',
+  'mrallinone',
+  'noble',
+  'vegasroll',
+]);
+
+function usesFireKirinProtocol(game) {
+  const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
+  const slug = String(game?.slug || '').toLowerCase();
+  const name = String(game?.name || '').toLowerCase();
+  const base = String(game?.apiConfig?.baseUrl || '').toLowerCase();
+  return (
+    provider === 'firekirin' ||
+    provider === 'fire-kirin' ||
+    slug === 'fire-kirin' ||
+    name.includes('fire kirin') ||
+    name.includes('firekirin') ||
+    base.includes('firekirin')
+  );
+}
+
+function usesAgentJwtProtocol(game) {
+  const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
+  const slug = String(game?.slug || '').toLowerCase();
+  const name = String(game?.name || '').toLowerCase();
+  const base = String(game?.apiConfig?.baseUrl || '').toLowerCase();
+  return (
+    AGENT_JWT_PROVIDERS.has(provider) ||
+    base.includes('cashfrenzy') ||
+    base.includes('cashmachine') ||
+    base.includes('luckystars') ||
+    base.includes('mafia77777') ||
+    base.includes('mrallinone') ||
+    base.includes('noble777') ||
+    base.includes('vegas-roll') ||
+    slug === 'cash-frenzy' ||
+    slug === 'cash-machine' ||
+    slug === 'lucky-stars' ||
+    slug === 'mafia' ||
+    slug === 'mr-all-in-one' ||
+    slug === 'noble' ||
+    slug === 'vegas-roll' ||
+    name.includes('cash frenzy') ||
+    name.includes('cash machine') ||
+    name.includes('lucky stars') ||
+    name.includes('mafia') ||
+    name.includes('all in one') ||
+    name.includes('noble') ||
+    name.includes('vegas roll')
+  );
+}
 
 function usesExternalMd5Protocol(game) {
-  const provider = String(game?.apiConfig?.provider || '').toLowerCase();
+  if (usesFireKirinProtocol(game) || usesAgentJwtProtocol(game)) return false;
+  const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
   const slug = String(game?.slug || '').toLowerCase();
   const name = String(game?.name || '').toLowerCase();
   const base = String(game?.apiConfig?.baseUrl || '').toLowerCase();
@@ -31,24 +104,52 @@ function usesExternalMd5Protocol(game) {
     name.includes('vegas sweep') ||
     base.includes('lasvegassweeps') ||
     base.includes('juwa777') ||
+    base.includes('juwa2') ||
     base.includes('gamevault999')
   );
 }
 
 /**
  * Unified Pluggable Game API Adapter
- * Routes Juwa, Game Vault, Vegas Sweep & compatible games through the MD5 + multipart/form-data External API.
+ * Supports:
+ * 1. Juwa / Game Vault / Vegas Sweep (MD5 + multipart/form-data External API)
+ * 2. Fire Kirin (.ashx + MD5 agentLogin/sign API)
+ * 3. Agent-JWT Bearer API (Cash Frenzy, Cash Machine, Lucky Stars, Mafia, Mr. All In One, Noble, Vegas Roll)
  */
 export async function createGameAccount(game, user) {
   const cfg = game?.apiConfig || {};
+  const baseName = String(user?.username || user?.name || 'player')
+    .replace(/[^A-Za-z0-9_]/g, '')
+    .slice(0, 10);
+  const account = `gs_${baseName || 'user'}_${Math.floor(1000 + Math.random() * 8999)}`;
+  const loginPwd = `Gs${Math.floor(100000 + Math.random() * 899999)}`;
+
+  if (usesFireKirinProtocol(game)) {
+    const created = await fireKirinAddUser({ account, loginPwd }, cfg);
+    return {
+      mode: 'firekirin-live',
+      loginId: created.accountName,
+      playerUserId: created.userId,
+      tempPass: created.loginPwd,
+      externalRef: created.userId,
+    };
+  }
+
+  if (usesAgentJwtProtocol(game)) {
+    const created = await agentJwtAddUser(
+      { account, nickname: user?.name || '-', loginPwd },
+      cfg
+    );
+    return {
+      mode: `${cfg.provider || 'agent-jwt'}-live`,
+      loginId: created.accountName,
+      playerUserId: created.userId,
+      tempPass: created.loginPwd,
+      externalRef: created.userId,
+    };
+  }
 
   if (usesExternalMd5Protocol(game)) {
-    const baseName = String(user?.username || user?.name || 'player')
-      .replace(/[^A-Za-z0-9_]/g, '')
-      .slice(0, 10);
-    const account = `gs_${baseName || 'user'}_${Math.floor(1000 + Math.random() * 8999)}`;
-    const loginPwd = `Gs${Math.floor(100000 + Math.random() * 899999)}`;
-
     const created = await juwaAddUser({ account, loginPwd }, cfg);
     return {
       mode: `${cfg.provider || 'external'}-live`,
@@ -91,6 +192,19 @@ export async function createGameAccount(game, user) {
 export async function loadGameCredits(game, loginIdOrUserId, amount, orderId = `GS${Date.now()}`) {
   const cfg = game?.apiConfig || {};
 
+  if (usesFireKirinProtocol(game)) {
+    const data = await fireKirinRecharge({ userIdOrAccount: loginIdOrUserId, amount }, cfg);
+    return { mode: 'firekirin-live', ...data };
+  }
+
+  if (usesAgentJwtProtocol(game)) {
+    const data = await agentJwtRecharge(
+      { userIdOrAccount: loginIdOrUserId, amount, orderId },
+      cfg
+    );
+    return { mode: `${cfg.provider || 'agent-jwt'}-live`, ...data };
+  }
+
   if (usesExternalMd5Protocol(game)) {
     const data = await juwaRecharge(
       { userIdOrAccount: loginIdOrUserId, amount, orderId },
@@ -118,6 +232,19 @@ export async function loadGameCredits(game, loginIdOrUserId, amount, orderId = `
 export async function redeemGameCredits(game, loginIdOrUserId, amount, orderId = `WD${Date.now()}`) {
   const cfg = game?.apiConfig || {};
 
+  if (usesFireKirinProtocol(game)) {
+    const data = await fireKirinWithdraw({ userIdOrAccount: loginIdOrUserId, amount }, cfg);
+    return { mode: 'firekirin-live', ...data };
+  }
+
+  if (usesAgentJwtProtocol(game)) {
+    const data = await agentJwtWithdraw(
+      { userIdOrAccount: loginIdOrUserId, amount, orderId },
+      cfg
+    );
+    return { mode: `${cfg.provider || 'agent-jwt'}-live`, ...data };
+  }
+
   if (usesExternalMd5Protocol(game)) {
     const data = await juwaWithdraw(
       { userIdOrAccount: loginIdOrUserId, amount, orderId },
@@ -144,14 +271,23 @@ export async function redeemGameCredits(game, loginIdOrUserId, amount, orderId =
 
 export async function resetGamePassword(game, loginIdOrUserId, newPassword) {
   const cfg = game?.apiConfig || {};
+  if (usesFireKirinProtocol(game)) {
+    return fireKirinResetPassword({ userIdOrAccount: loginIdOrUserId, newPassword }, cfg);
+  }
   if (usesExternalMd5Protocol(game)) {
     return juwaResetPassword({ userIdOrAccount: loginIdOrUserId, newPassword }, cfg);
   }
-  throw new Error(`Password reset API not configured for ${game?.name || 'this game'}.`);
+  throw new Error(`Password reset API not provided for ${game?.name || 'this game'}.`);
 }
 
 export async function getGamePlayerBalance(game, loginIdOrUserId) {
   const cfg = game?.apiConfig || {};
+  if (usesFireKirinProtocol(game)) {
+    return fireKirinGetPlayerBalance(loginIdOrUserId, cfg);
+  }
+  if (usesAgentJwtProtocol(game)) {
+    return agentJwtGetPlayerBalance(loginIdOrUserId, cfg);
+  }
   if (usesExternalMd5Protocol(game)) {
     return juwaGetPlayerBalance(loginIdOrUserId, cfg);
   }
@@ -160,6 +296,12 @@ export async function getGamePlayerBalance(game, loginIdOrUserId) {
 
 export async function getGameAgentBalance(game) {
   const cfg = game?.apiConfig || {};
+  if (usesFireKirinProtocol(game)) {
+    return fireKirinGetAgentBalance(cfg);
+  }
+  if (usesAgentJwtProtocol(game)) {
+    return agentJwtGetAgentBalance(cfg);
+  }
   if (usesExternalMd5Protocol(game)) {
     return juwaGetAgentBalance(cfg);
   }
@@ -171,5 +313,7 @@ export async function forceGamePlayerOffline(game, loginIdOrUserId) {
   if (usesExternalMd5Protocol(game)) {
     return juwaForcePlayerOffline(loginIdOrUserId, cfg);
   }
-  throw new Error(`Force offline API not configured for ${game?.name || 'this game'}.`);
+  throw new Error(
+    `Force offline API is only for Juwa/Vault games. For ${game?.name || 'this game'}, ask the player to exit to the game lobby.`
+  );
 }

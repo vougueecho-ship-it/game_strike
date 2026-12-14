@@ -51,7 +51,12 @@ export async function requireAuth(req, res, next) {
   const userId = payload.id;
   if (!userId) return res.status(401).json({ error: 'Invalid token' });
 
-  const u = await db.findUserById(userId);
+  let u = null;
+  try {
+    u = await db.findUserById(userId);
+  } catch {
+    return res.status(401).json({ error: 'Invalid token' });
+  }
   if (!u) return res.status(401).json({ error: 'Invalid token' });
 
   if (Number(u.tokenVersion || 0) !== Number(payload.tv ?? 0)) {
