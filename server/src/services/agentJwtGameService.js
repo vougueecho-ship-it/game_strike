@@ -18,6 +18,8 @@
  * - POST /api/player/playerWithdraw (form-data: id, balance, [winning], remark)
  */
 
+import { ipv4Fetch } from '../lib/ipv4Fetch.js';
+
 export const AGENT_JWT_PRESETS = {
   cashfrenzy: {
     name: 'Cash Frenzy',
@@ -90,7 +92,7 @@ export async function agentJwtLogin(apiConfig = {}, forceRefresh = false) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const res = await fetch(`${baseUrl}/api/agent/login`, {
+    const res = await ipv4Fetch(`${baseUrl}/api/agent/login`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -169,7 +171,7 @@ async function callAgentJwt(method, pathAndQuery, formFields = null, apiConfig =
   options.signal = controller.signal;
 
   try {
-    const res = await fetch(url, options);
+    const res = await ipv4Fetch(url, options);
     const json = await res.json().catch(() => null);
 
     if ((res.status === 401 || Number(json?.status_code) === 401) && retry === 0) {

@@ -9,6 +9,8 @@
  * - 3-second Redis concurrency lock per user_id (auto-paces / retries once on 429)
  */
 
+import { ipv4Fetch } from '../lib/ipv4Fetch.js';
+
 const DEFAULT_YOLO_BASE_URL = 'https://agent.yolo777.game/api';
 
 const tokenCache = new Map();
@@ -74,7 +76,7 @@ export async function yoloLogin(apiConfig = {}, forceRefresh = false) {
   const timer = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const res = await fetch(`${baseUrl}/login?${qs}`, {
+    const res = await ipv4Fetch(`${baseUrl}/login?${qs}`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -154,7 +156,7 @@ async function callYoloEndpoint(
   let json = null;
   let status = 0;
   try {
-    const res = await fetch(url, options);
+    const res = await ipv4Fetch(url, options);
     status = res.status;
     json = await res.json().catch(() => null);
   } catch (err) {

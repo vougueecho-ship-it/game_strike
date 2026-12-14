@@ -1,4 +1,10 @@
 import 'dotenv/config';
+import dns from 'dns';
+import net from 'net';
+dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false);
+}
 import http from 'http';
 import crypto from 'crypto';
 import fs from 'fs';

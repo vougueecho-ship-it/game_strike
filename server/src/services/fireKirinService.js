@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { ipv4Fetch } from '../lib/ipv4Fetch.js';
 
 /**
  * Fire Kirin Game API Service (FK Game API Ver=2026.07.28 / 260828)
@@ -71,7 +72,7 @@ async function sendFireKirinRaw(baseUrl, action, params = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const res = await fetch(url, {
+    const res = await ipv4Fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',

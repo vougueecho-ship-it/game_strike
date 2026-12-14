@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { ipv4Fetch } from '../lib/ipv4Fetch.js';
 
 const DEFAULT_JUWA_BASE_URL = 'https://external.juwa777.com';
 
@@ -150,7 +151,7 @@ async function callJuwaEndpoint(endpointPath, params = {}, apiConfig = {}) {
     }
   }
 
-  const res = await fetch(queryUrl, {
+  const res = await ipv4Fetch(queryUrl, {
     method: 'POST',
     body: form,
   });
