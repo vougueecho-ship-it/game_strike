@@ -2477,6 +2477,13 @@ const DEFAULT_GAME_POSTERS = {
   'vegas-roll': '/games/vegas-roll-poster.jpg',
   yolo: '/games/yolo-poster.jpg',
   'yolo-777': '/games/yolo-poster.jpg',
+  'e-star': '/games/e-star-poster.jpg',
+  estar: '/games/e-star-poster.jpg',
+  egames: '/games/e-star-poster.jpg',
+  'ultra-thunder': '/games/ultra-thunder-poster.jpg',
+  ultrathunder: '/games/ultra-thunder-poster.jpg',
+  'dragon-fury': '/games/dragon-fury-poster.jpg',
+  dragonfury: '/games/dragon-fury-poster.jpg',
 };
 
 function resolveDefaultGamePoster(slug, name = '', provider = '') {
@@ -2485,6 +2492,15 @@ function resolveDefaultGamePoster(slug, name = '', provider = '') {
   const p = String(provider || '').toLowerCase().trim();
   const n = String(name || '').toLowerCase().trim();
   const combined = `${s} ${n} ${p}`;
+  if (combined.includes('e-star') || combined.includes('estar') || combined.includes('egames')) {
+    return '/games/e-star-poster.jpg';
+  }
+  if (combined.includes('ultra thunder') || combined.includes('ultrathunder')) {
+    return '/games/ultra-thunder-poster.jpg';
+  }
+  if (combined.includes('dragon fury') || combined.includes('dragonfury')) {
+    return '/games/dragon-fury-poster.jpg';
+  }
   if (combined.includes('yolo')) return '/games/yolo-poster.jpg';
   if (combined.includes('fire kirin') || combined.includes('firekirin')) return '/games/fire-kirin-poster.jpg';
   if (combined.includes('cash frenzy') || combined.includes('cashfrenzy')) return '/games/cash-frenzy-poster.jpg';

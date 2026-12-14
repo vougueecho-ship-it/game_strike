@@ -31,6 +31,25 @@ import {
   yoloResetPassword,
   yoloWithdraw,
 } from './yoloService.js';
+import {
+  fastApiAddUser,
+  fastApiGetAgentBalance,
+  fastApiGetPlayerBalance,
+  fastApiRecharge,
+  fastApiResetPassword,
+  fastApiWithdraw,
+} from './fastApiService.js';
+
+const FASTAPI_PROVIDERS = new Set([
+  'fastapi',
+  'estar',
+  'e-star',
+  'egames',
+  'ultrathunder',
+  'ultra-thunder',
+  'dragonfury',
+  'dragon-fury',
+]);
 
 const AGENT_JWT_PROVIDERS = new Set([
   'agent-jwt',
@@ -42,6 +61,29 @@ const AGENT_JWT_PROVIDERS = new Set([
   'noble',
   'vegasroll',
 ]);
+
+function usesFastApiProtocol(game) {
+  const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
+  const slug = String(game?.slug || '').toLowerCase();
+  const name = String(game?.name || '').toLowerCase();
+  const base = String(game?.apiConfig?.baseUrl || '').toLowerCase();
+  return (
+    FASTAPI_PROVIDERS.has(provider) ||
+    slug === 'e-star' ||
+    slug === 'estar' ||
+    slug === 'ultra-thunder' ||
+    slug === 'ultrathunder' ||
+    slug === 'dragon-fury' ||
+    slug === 'dragonfury' ||
+    name.includes('e-star') ||
+    name.includes('estar') ||
+    name.includes('ultra thunder') ||
+    name.includes('dragon fury') ||
+    base.includes('estar88') ||
+    base.includes('ultrathunder') ||
+    base.includes('dragonfury')
+  );
+}
 
 function usesYoloProtocol(game) {
   const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
@@ -106,7 +148,12 @@ function usesAgentJwtProtocol(game) {
 }
 
 function usesExternalMd5Protocol(game) {
-  if (usesYoloProtocol(game) || usesFireKirinProtocol(game) || usesAgentJwtProtocol(game)) {
+  if (
+    usesFastApiProtocol(game) ||
+    usesYoloProtocol(game) ||
+    usesFireKirinProtocol(game) ||
+    usesAgentJwtProtocol(game)
+  ) {
     return false;
   }
   const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
@@ -150,6 +197,17 @@ export async function createGameAccount(game, user) {
     .slice(0, 10);
   const account = `gs_${baseName || 'user'}_${Math.floor(1000 + Math.random() * 8999)}`;
   const loginPwd = `Gs${Math.floor(100000 + Math.random() * 899999)}`;
+
+  if (usesFastApiProtocol(game)) {
+    const created = await fastApiAddUser({ account, loginPwd }, cfg);
+    return {
+      mode: `${cfg.provider || 'fastapi'}-live`,
+      loginId: created.accountName,
+      playerUserId: created.userId,
+      tempPass: created.loginPwd,
+      externalRef: created.userId,
+    };
+  }
 
   if (usesYoloProtocol(game)) {
     const created = await yoloAddUser({ account, loginPwd }, cfg);
@@ -230,6 +288,11 @@ export async function createGameAccount(game, user) {
 export async function loadGameCredits(game, loginIdOrUserId, amount, orderId = `GS${Date.now()}`) {
   const cfg = game?.apiConfig || {};
 
+  if (usesFastApiProtocol(game)) {
+    const data = await fastApiRecharge({ userIdOrAccount: loginIdOrUserId, amount }, cfg);
+    return { mode: `${cfg.provider || 'fastapi'}-live`, ...data };
+  }
+
   if (usesYoloProtocol(game)) {
     const data = await yoloRecharge({ userIdOrAccount: loginIdOrUserId, amount, orderId }, cfg);
     return { mode: 'yolo-live', ...data };
@@ -275,6 +338,11 @@ export async function loadGameCredits(game, loginIdOrUserId, amount, orderId = `
 export async function redeemGameCredits(game, loginIdOrUserId, amount, orderId = `WD${Date.now()}`) {
   const cfg = game?.apiConfig || {};
 
+  if (usesFastApiProtocol(game)) {
+    const data = await fastApiWithdraw({ userIdOrAccount: loginIdOrUserId, amount }, cfg);
+    return { mode: `${cfg.provider || 'fastapi'}-live`, ...data };
+  }
+
   if (usesYoloProtocol(game)) {
     const data = await yoloWithdraw({ userIdOrAccount: loginIdOrUserId, amount, orderId }, cfg);
     return { mode: 'yolo-live', ...data };
@@ -319,6 +387,9 @@ export async function redeemGameCredits(game, loginIdOrUserId, amount, orderId =
 
 export async function resetGamePassword(game, loginIdOrUserId, newPassword) {
   const cfg = game?.apiConfig || {};
+  if (usesFastApiProtocol(game)) {
+    return fastApiResetPassword({ userIdOrAccount: loginIdOrUserId, newPassword }, cfg);
+  }
   if (usesYoloProtocol(game)) {
     return yoloResetPassword({ userIdOrAccount: loginIdOrUserId, newPassword }, cfg);
   }
@@ -334,6 +405,9 @@ export async function resetGamePassword(game, loginIdOrUserId, newPassword) {
 
 export async function getGamePlayerBalance(game, loginIdOrUserId) {
   const cfg = game?.apiConfig || {};
+  if (usesFastApiProtocol(game)) {
+    return fastApiGetPlayerBalance(loginIdOrUserId, cfg);
+  }
   if (usesYoloProtocol(game)) {
     return yoloGetPlayerBalance(loginIdOrUserId, cfg);
   }
@@ -352,6 +426,9 @@ export async function getGamePlayerBalance(game, loginIdOrUserId) {
 
 export async function getGameAgentBalance(game) {
   const cfg = game?.apiConfig || {};
+  if (usesFastApiProtocol(game)) {
+    return fastApiGetAgentBalance(cfg);
+  }
   if (usesYoloProtocol(game)) {
     return yoloGetAgentBalance(cfg);
   }

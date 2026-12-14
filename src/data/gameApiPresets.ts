@@ -1,4 +1,4 @@
-export type GameAuthMode = 'external-md5' | 'firekirin' | 'agent-jwt' | 'yolo' | 'manual';
+export type GameAuthMode = 'external-md5' | 'firekirin' | 'agent-jwt' | 'yolo' | 'fastapi' | 'manual';
 
 export interface GameApiPreset {
   provider: string;
@@ -243,6 +243,60 @@ export const GAME_API_PRESETS: GameApiPreset[] = [
     secretPlaceholder: 'Store operator login password',
     helperText: 'YOLO Store API (Sanctum Bearer via POST /login query params). Supports player create, balance, recharge, redeem, password reset & kick offline.',
   },
+  {
+    provider: 'estar',
+    authMode: 'fastapi',
+    name: 'E-Star',
+    slug: 'e-star',
+    category: 'Slots',
+    baseUrl: 'https://papi.estar88.club',
+    poster: '/games/e-star-poster.jpg',
+    downloadUrl: 'https://papi.estar88.club',
+    playerLink: 'https://papi.estar88.club',
+    accentFrom: '#10B981',
+    accentTo: '#38BDF8',
+    idLabel: 'App ID (appid)',
+    idPlaceholder: 'e.g. n9aMGWVhVxlG7pq7bd',
+    secretLabel: 'App Secret (appsecret)',
+    secretPlaceholder: 'FastApi App Secret for MD5 signature',
+    helperText: 'FastApi Protocol (/fast/user/* with App ID + App Secret MD5 signature). Whitelist VPS IP (2.25.218.82) in E-Star backend.',
+  },
+  {
+    provider: 'ultrathunder',
+    authMode: 'fastapi',
+    name: 'Ultra Thunder',
+    slug: 'ultra-thunder',
+    category: 'Hot',
+    baseUrl: 'https://www.ultrathunder.mobi',
+    poster: '/games/ultra-thunder-poster.jpg',
+    downloadUrl: 'https://www.ultrathunder.mobi',
+    playerLink: 'https://www.ultrathunder.mobi',
+    accentFrom: '#3B82F6',
+    accentTo: '#FACC15',
+    idLabel: 'App ID (appid)',
+    idPlaceholder: 'e.g. i37K0piyVvUF65_5f2',
+    secretLabel: 'App Secret (appsecret)',
+    secretPlaceholder: 'FastApi App Secret for MD5 signature',
+    helperText: 'FastApi Protocol (/fast/user/* with App ID + App Secret MD5 signature). Whitelist VPS IP (2.25.218.82) in Ultra Thunder backend.',
+  },
+  {
+    provider: 'dragonfury',
+    authMode: 'fastapi',
+    name: 'Dragon Fury',
+    slug: 'dragon-fury',
+    category: 'Fish Tables',
+    baseUrl: 'https://www.dragonfury.club',
+    poster: '/games/dragon-fury-poster.jpg',
+    downloadUrl: 'https://www.dragonfury.club',
+    playerLink: 'https://www.dragonfury.club',
+    accentFrom: '#EF4444',
+    accentTo: '#F59E0B',
+    idLabel: 'App ID (appid)',
+    idPlaceholder: 'e.g. O4cE5QYsknqBtu4236',
+    secretLabel: 'App Secret (appsecret)',
+    secretPlaceholder: 'FastApi App Secret for MD5 signature',
+    helperText: 'FastApi Protocol (/fast/user/* with App ID + App Secret MD5 signature). Whitelist VPS IP (2.25.218.82) in Dragon Fury backend.',
+  },
 ];
 
 export const GENERIC_PROTOCOLS: Array<{
@@ -255,6 +309,16 @@ export const GENERIC_PROTOCOLS: Array<{
   secretPlaceholder: string;
   helperText: string;
 }> = [
+  {
+    provider: 'fastapi',
+    label: 'Generic FastApi MD5 Protocol (/fast/user/*)',
+    authMode: 'fastapi',
+    idLabel: 'App ID (appid)',
+    idPlaceholder: 'FastApi App ID',
+    secretLabel: 'App Secret (appsecret)',
+    secretPlaceholder: 'FastApi App Secret',
+    helperText: 'Compatible with E-Star, Ultra Thunder, Dragon Fury, and other FastApi (/fast/user/*) game platforms.',
+  },
   {
     provider: 'agent-jwt',
     label: 'Generic Agent-JWT Bearer Protocol (/api/agent/login)',
@@ -323,7 +387,8 @@ export function resolvePresetForGame(game: any): {
 
   const generic =
     explicitGeneric ||
-    (game?.apiConfig?.isConnected === false ? GENERIC_PROTOCOLS[2] : GENERIC_PROTOCOLS[0]);
+    GENERIC_PROTOCOLS.find((g) => g.authMode === (game?.apiConfig?.isConnected === false ? 'manual' : 'agent-jwt')) ||
+    GENERIC_PROTOCOLS[0];
 
   return {
     provider: generic.provider,
