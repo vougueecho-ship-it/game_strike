@@ -2469,6 +2469,8 @@ const DEFAULT_GAME_POSTERS = {
   noble: '/games/noble-poster.jpg',
   'noble-777': '/games/noble-poster.jpg',
   'vegas-roll': '/games/vegas-roll-poster.jpg',
+  yolo: '/games/yolo-poster.jpg',
+  'yolo-777': '/games/yolo-poster.jpg',
 };
 
 function resolveDefaultGamePoster(slug, name = '', provider = '') {
@@ -2477,6 +2479,7 @@ function resolveDefaultGamePoster(slug, name = '', provider = '') {
   const p = String(provider || '').toLowerCase().trim();
   const n = String(name || '').toLowerCase().trim();
   const combined = `${s} ${n} ${p}`;
+  if (combined.includes('yolo')) return '/games/yolo-poster.jpg';
   if (combined.includes('fire kirin') || combined.includes('firekirin')) return '/games/fire-kirin-poster.jpg';
   if (combined.includes('cash frenzy') || combined.includes('cashfrenzy')) return '/games/cash-frenzy-poster.jpg';
   if (combined.includes('cash machine') || combined.includes('cashmachine')) return '/games/cash-machine-poster.jpg';
@@ -2637,6 +2640,11 @@ app.post('/api/games/:slug/reset-password', requireAuth, async (req, res) => {
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
+});
+
+// Inbound webhook for YOLO H5 exit callbacks (back_url)
+app.post('/api/webhooks/yolo/exit', (_req, res) => {
+  res.status(200).json({ code: 200, message: 'Received' });
 });
 
 app.post('/api/admin/games/:slug/force-offline', requireAdmin, async (req, res) => {

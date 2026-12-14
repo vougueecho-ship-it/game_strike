@@ -22,6 +22,15 @@ import {
   agentJwtRecharge,
   agentJwtWithdraw,
 } from './agentJwtGameService.js';
+import {
+  yoloAddUser,
+  yoloForcePlayerOffline,
+  yoloGetAgentBalance,
+  yoloGetPlayerBalance,
+  yoloRecharge,
+  yoloResetPassword,
+  yoloWithdraw,
+} from './yoloService.js';
 
 const AGENT_JWT_PROVIDERS = new Set([
   'agent-jwt',
@@ -33,6 +42,22 @@ const AGENT_JWT_PROVIDERS = new Set([
   'noble',
   'vegasroll',
 ]);
+
+function usesYoloProtocol(game) {
+  const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
+  const slug = String(game?.slug || '').toLowerCase();
+  const name = String(game?.name || '').toLowerCase();
+  const base = String(game?.apiConfig?.baseUrl || '').toLowerCase();
+  return (
+    provider === 'yolo' ||
+    provider === 'yolo777' ||
+    provider === 'yolo-777' ||
+    slug === 'yolo-777' ||
+    slug === 'yolo' ||
+    name.includes('yolo') ||
+    base.includes('yolo777')
+  );
+}
 
 function usesFireKirinProtocol(game) {
   const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
@@ -81,7 +106,9 @@ function usesAgentJwtProtocol(game) {
 }
 
 function usesExternalMd5Protocol(game) {
-  if (usesFireKirinProtocol(game) || usesAgentJwtProtocol(game)) return false;
+  if (usesYoloProtocol(game) || usesFireKirinProtocol(game) || usesAgentJwtProtocol(game)) {
+    return false;
+  }
   const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
   const slug = String(game?.slug || '').toLowerCase();
   const name = String(game?.name || '').toLowerCase();
@@ -123,6 +150,17 @@ export async function createGameAccount(game, user) {
     .slice(0, 10);
   const account = `gs_${baseName || 'user'}_${Math.floor(1000 + Math.random() * 8999)}`;
   const loginPwd = `Gs${Math.floor(100000 + Math.random() * 899999)}`;
+
+  if (usesYoloProtocol(game)) {
+    const created = await yoloAddUser({ account, loginPwd }, cfg);
+    return {
+      mode: 'yolo-live',
+      loginId: created.accountName,
+      playerUserId: created.userId,
+      tempPass: created.loginPwd,
+      externalRef: created.userId,
+    };
+  }
 
   if (usesFireKirinProtocol(game)) {
     const created = await fireKirinAddUser({ account, loginPwd }, cfg);
@@ -192,6 +230,11 @@ export async function createGameAccount(game, user) {
 export async function loadGameCredits(game, loginIdOrUserId, amount, orderId = `GS${Date.now()}`) {
   const cfg = game?.apiConfig || {};
 
+  if (usesYoloProtocol(game)) {
+    const data = await yoloRecharge({ userIdOrAccount: loginIdOrUserId, amount, orderId }, cfg);
+    return { mode: 'yolo-live', ...data };
+  }
+
   if (usesFireKirinProtocol(game)) {
     const data = await fireKirinRecharge({ userIdOrAccount: loginIdOrUserId, amount }, cfg);
     return { mode: 'firekirin-live', ...data };
@@ -232,6 +275,11 @@ export async function loadGameCredits(game, loginIdOrUserId, amount, orderId = `
 export async function redeemGameCredits(game, loginIdOrUserId, amount, orderId = `WD${Date.now()}`) {
   const cfg = game?.apiConfig || {};
 
+  if (usesYoloProtocol(game)) {
+    const data = await yoloWithdraw({ userIdOrAccount: loginIdOrUserId, amount, orderId }, cfg);
+    return { mode: 'yolo-live', ...data };
+  }
+
   if (usesFireKirinProtocol(game)) {
     const data = await fireKirinWithdraw({ userIdOrAccount: loginIdOrUserId, amount }, cfg);
     return { mode: 'firekirin-live', ...data };
@@ -271,6 +319,10 @@ export async function redeemGameCredits(game, loginIdOrUserId, amount, orderId =
 
 export async function resetGamePassword(game, loginIdOrUserId, newPassword) {
   const cfg = game?.apiConfig || {};
+  if (usesYoloProtocol(game)) {
+    return yoloResetPassword({ userIdOrAccount: loginIdOrUserId, newPassword }, cfg);
+  }
+
   if (usesFireKirinProtocol(game)) {
     return fireKirinResetPassword({ userIdOrAccount: loginIdOrUserId, newPassword }, cfg);
   }
@@ -282,6 +334,10 @@ export async function resetGamePassword(game, loginIdOrUserId, newPassword) {
 
 export async function getGamePlayerBalance(game, loginIdOrUserId) {
   const cfg = game?.apiConfig || {};
+  if (usesYoloProtocol(game)) {
+    return yoloGetPlayerBalance(loginIdOrUserId, cfg);
+  }
+
   if (usesFireKirinProtocol(game)) {
     return fireKirinGetPlayerBalance(loginIdOrUserId, cfg);
   }
@@ -296,6 +352,10 @@ export async function getGamePlayerBalance(game, loginIdOrUserId) {
 
 export async function getGameAgentBalance(game) {
   const cfg = game?.apiConfig || {};
+  if (usesYoloProtocol(game)) {
+    return yoloGetAgentBalance(cfg);
+  }
+
   if (usesFireKirinProtocol(game)) {
     return fireKirinGetAgentBalance(cfg);
   }
@@ -310,10 +370,13 @@ export async function getGameAgentBalance(game) {
 
 export async function forceGamePlayerOffline(game, loginIdOrUserId) {
   const cfg = game?.apiConfig || {};
+  if (usesYoloProtocol(game)) {
+    return yoloForcePlayerOffline(loginIdOrUserId, cfg);
+  }
   if (usesExternalMd5Protocol(game)) {
     return juwaForcePlayerOffline(loginIdOrUserId, cfg);
   }
   throw new Error(
-    `Force offline API is only for Juwa/Vault games. For ${game?.name || 'this game'}, ask the player to exit to the game lobby.`
+    `Force offline API is only for Juwa/Vault/YOLO games. For ${game?.name || 'this game'}, ask the player to exit to the game lobby.`
   );
 }

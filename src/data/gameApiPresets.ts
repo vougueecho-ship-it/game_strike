@@ -1,4 +1,4 @@
-export type GameAuthMode = 'external-md5' | 'firekirin' | 'agent-jwt' | 'manual';
+export type GameAuthMode = 'external-md5' | 'firekirin' | 'agent-jwt' | 'yolo' | 'manual';
 
 export interface GameApiPreset {
   provider: string;
@@ -224,6 +224,24 @@ export const GAME_API_PRESETS: GameApiPreset[] = [
     secretLabel: 'Agent Password',
     secretPlaceholder: 'Store agent login password',
     helperText: 'Vegas Roll Agent API (/api/agent/login + Bearer JWT).',
+  },
+  {
+    provider: 'yolo',
+    authMode: 'yolo',
+    name: 'YOLO 777',
+    slug: 'yolo-777',
+    category: 'Hot',
+    baseUrl: 'https://agent.yolo777.game/api',
+    poster: '/games/yolo-poster.jpg',
+    downloadUrl: 'https://h5.yolo777.game',
+    playerLink: 'https://h5.yolo777.game',
+    accentFrom: '#EC4899',
+    accentTo: '#F59E0B',
+    idLabel: 'Store Username',
+    idPlaceholder: 'e.g. mystore123',
+    secretLabel: 'Store Password',
+    secretPlaceholder: 'Store operator login password',
+    helperText: 'YOLO Store API (Sanctum Bearer via POST /login query params). Supports player create, balance, recharge, redeem, password reset & kick offline.',
   },
 ];
 

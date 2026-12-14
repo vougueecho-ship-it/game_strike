@@ -1845,7 +1845,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     />
                     <span>+ {preset.name}</span>
                     <span className="mono" style={{ fontSize: '0.68rem', opacity: 0.7 }}>
-                      ({preset.authMode === 'agent-jwt' ? 'JWT' : preset.authMode === 'firekirin' ? 'FK' : 'MD5'})
+                      ({preset.authMode === 'agent-jwt' ? 'JWT' : preset.authMode === 'firekirin' ? 'FK' : preset.authMode === 'yolo' ? 'YOLO' : 'MD5'})
                     </span>
                   </button>
                 ))}
@@ -2056,7 +2056,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     <optgroup label="Pre-configured API Games (Docs Included)">
                       {GAME_API_PRESETS.map((p) => (
                         <option key={p.provider} value={p.provider}>
-                          {p.name} ({p.authMode === 'agent-jwt' ? 'Agent Login + Bearer JWT' : p.authMode === 'firekirin' ? 'Fire Kirin .ashx Sign' : 'Juwa MD5'})
+                          {p.name} ({p.authMode === 'agent-jwt' ? 'Agent Login + Bearer JWT' : p.authMode === 'firekirin' ? 'Fire Kirin .ashx Sign' : p.authMode === 'yolo' ? 'YOLO Sanctum Bearer' : 'Juwa MD5'})
                         </option>
                       ))}
                     </optgroup>

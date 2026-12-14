@@ -1,0 +1,4612 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      YOLO Store API Documentation — Store Operator & Integration Guide
+    </title>
+    <meta
+      name="description"
+      content="Professional developer API documentation for YOLO Store Operators. Complete guide to player roster discovery, creation, balance checks, score transfers, and H5 game launches."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-primary: #0a0e1a;
+        --bg-secondary: #111827;
+        --bg-card: #161d31;
+        --bg-code: #0b0f19;
+        --bg-hover: #1e2540;
+        --text-primary: #f1f5f9;
+        --text-secondary: #94a3b8;
+        --text-muted: #64748b;
+        --accent-blue: #3b82f6;
+        --accent-purple: #8b5cf6;
+        --accent-green: #10b981;
+        --accent-yellow: #f59e0b;
+        --accent-red: #ef4444;
+        --accent-cyan: #06b6d4;
+        --border: #1e293b;
+        --border-hover: #334155;
+        --gradient-1: linear-gradient(135deg, #3b82f6, #8b5cf6);
+        --gradient-2: linear-gradient(135deg, #10b981, #06b6d4);
+        --radius: 12px;
+        --radius-sm: 8px;
+        --brand: #06b6d4;
+        --brand2: rgba(6, 182, 212, 0.12);
+        --a: #3b82f6;
+        --c: #8b5cf6;
+        --d: #f59e0b;
+      }
+      :root[data-theme="light"] {
+        --bg-primary: #f6f8fa;
+        --bg-secondary: #ffffff;
+        --bg-card: #ffffff;
+        --bg-code: #0f1c26;
+        --bg-hover: #f1f5f9;
+        --text-primary: #14202b;
+        --text-secondary: #5b6b7a;
+        --text-muted: #8c9ba8;
+        --border: #dde4ea;
+        --border-hover: #cbd5e1;
+        --brand: #0b6e6e;
+        --brand2: #e8f4f3;
+        --a: #1f5fbf;
+        --c: #8a4fbf;
+        --d: #a5510d;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        font-family:
+          "Inter",
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        line-height: 1.7;
+        overflow-x: hidden;
+      }
+      ::-webkit-scrollbar {
+        width: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--bg-primary);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--border-hover);
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: var(--accent-blue);
+      }
+
+      .layout {
+        display: flex;
+        min-height: 100vh;
+      }
+
+      .panel {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 24px;
+        margin: 20px 0;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 14px;
+        padding: 0;
+        list-style: none;
+        counter-reset: s;
+        margin: 20px 0;
+      }
+      .steps li {
+        counter-increment: s;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 16px 18px;
+        font-size: 13.5px;
+        line-height: 1.6;
+        color: var(--text-secondary);
+      }
+      .steps li:before {
+        content: counter(s);
+        display: inline-grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: var(--accent-blue);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        margin-bottom: 8px;
+      }
+      .steps li b {
+        display: block;
+        color: var(--text-primary);
+        font-size: 15px;
+        margin-bottom: 4px;
+      }
+      .steps li code {
+        font-size: 12px;
+        font-family: "JetBrains Mono", monospace;
+        color: var(--accent-cyan);
+      }
+      #theme {
+        position: fixed;
+        right: 18px;
+        bottom: 18px;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        color: var(--text-primary);
+        border-radius: 20px;
+        padding: 8px 16px;
+        cursor: pointer;
+        font:
+          13px "Inter",
+          sans-serif;
+        font-weight: 600;
+        z-index: 999;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+        transition: all 0.2s;
+      }
+      #theme:hover {
+        background: var(--bg-hover);
+        border-color: var(--border-hover);
+      }
+      svg text {
+        font-family:
+          "Inter",
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+      }
+
+      /* Sidebar */
+      .sidebar {
+        width: 300px;
+        background: var(--bg-secondary);
+        border-right: 1px solid var(--border);
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        overflow-y: auto;
+        z-index: 100;
+        transition: transform 0.3s ease;
+      }
+      .sidebar-header {
+        padding: 24px 20px;
+        border-bottom: 1px solid var(--border);
+        background: linear-gradient(
+          180deg,
+          rgba(59, 130, 246, 0.08),
+          transparent
+        );
+      }
+      .sidebar-logo {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .sidebar-logo .icon {
+        width: 38px;
+        height: 38px;
+        background: var(--gradient-1);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 18px;
+        color: white;
+        box-shadow: 0 4px 14px rgba(59, 130, 246, 0.4);
+      }
+      .sidebar-logo .title {
+        font-weight: 700;
+        font-size: 17px;
+        color: var(--text-primary);
+      }
+      .sidebar-logo .subtitle {
+        font-size: 11px;
+        color: var(--accent-cyan);
+        text-transform: uppercase;
+        letter-spacing: 1.2px;
+        font-weight: 600;
+      }
+      .sidebar-search {
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+      }
+      .search-input {
+        width: 100%;
+        padding: 9px 14px;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text-primary);
+        font-size: 13px;
+        font-family: inherit;
+        outline: none;
+        transition: border-color 0.2s;
+      }
+      .search-input:focus {
+        border-color: var(--accent-blue);
+      }
+      .sidebar-nav {
+        padding: 16px 12px 60px;
+      }
+      .nav-section-title {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 1.5px;
+        color: var(--text-muted);
+        font-weight: 700;
+        padding: 14px 12px 6px;
+      }
+      .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 12px;
+        border-radius: var(--radius-sm);
+        color: var(--text-secondary);
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 500;
+        transition: all 0.2s;
+        margin-bottom: 2px;
+      }
+      .nav-item:hover,
+      .nav-item.active {
+        color: var(--text-primary);
+        background: var(--bg-card);
+      }
+      .nav-item.active {
+        border-left: 3px solid var(--accent-blue);
+      }
+      .nav-badge {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 4px;
+        font-family: "JetBrains Mono", monospace;
+        letter-spacing: 0.5px;
+        margin-left: auto;
+      }
+      .badge-post {
+        background: rgba(16, 185, 129, 0.15);
+        color: var(--accent-green);
+      }
+      .badge-get {
+        background: rgba(59, 130, 246, 0.15);
+        color: var(--accent-blue);
+      }
+
+      /* Main Content */
+      .main {
+        margin-left: 300px;
+        flex: 1;
+        padding: 40px 60px 100px;
+        max-width: 1200px;
+      }
+      .hero {
+        margin-bottom: 48px;
+        padding: 40px;
+        background: linear-gradient(
+          135deg,
+          rgba(59, 130, 246, 0.08) 0%,
+          rgba(139, 92, 246, 0.05) 50%,
+          rgba(16, 185, 129, 0.03) 100%
+        );
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        position: relative;
+        overflow: hidden;
+      }
+      .hero::before {
+        content: "";
+        position: absolute;
+        top: -100px;
+        right: -100px;
+        width: 300px;
+        height: 300px;
+        background: radial-gradient(
+          circle,
+          rgba(59, 130, 246, 0.15),
+          transparent 70%
+        );
+        border-radius: 50%;
+        pointer-events: none;
+      }
+      .hero-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 14px;
+        background: rgba(59, 130, 246, 0.12);
+        border: 1px solid rgba(59, 130, 246, 0.25);
+        border-radius: 20px;
+        font-size: 12px;
+        color: var(--accent-blue);
+        font-weight: 600;
+        margin-bottom: 16px;
+      }
+      .hero-badge .dot {
+        width: 7px;
+        height: 7px;
+        background: var(--accent-green);
+        border-radius: 50%;
+        box-shadow: 0 0 8px var(--accent-green);
+      }
+      .hero h1 {
+        font-size: 36px;
+        font-weight: 800;
+        margin-bottom: 12px;
+        background: linear-gradient(135deg, #ffffff 40%, var(--text-secondary));
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        letter-spacing: -0.5px;
+      }
+      .hero p {
+        color: var(--text-secondary);
+        font-size: 15px;
+        max-width: 800px;
+        line-height: 1.8;
+      }
+      .meta-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 16px;
+        margin-top: 24px;
+      }
+      .meta-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 14px 18px;
+      }
+      .meta-card .label {
+        font-size: 11px;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        font-weight: 600;
+        letter-spacing: 0.5px;
+      }
+      .meta-card .value {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+        margin-top: 4px;
+        font-family: "JetBrains Mono", monospace;
+        word-break: break-all;
+      }
+
+      /* Section Styling */
+      .doc-section {
+        margin-bottom: 60px;
+        scroll-margin-top: 30px;
+      }
+      .section-header {
+        margin-bottom: 24px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .section-header h2 {
+        font-size: 26px;
+        font-weight: 800;
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .section-header p {
+        color: var(--text-secondary);
+        font-size: 14px;
+        margin-top: 8px;
+        line-height: 1.6;
+      }
+
+      /* Endpoint Card */
+      .endpoint-card {
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        margin-bottom: 40px;
+        overflow: hidden;
+        transition:
+          border-color 0.2s,
+          box-shadow 0.2s;
+      }
+      .endpoint-card:hover {
+        border-color: var(--border-hover);
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+      }
+      .endpoint-header {
+        padding: 24px 28px;
+        background: var(--bg-card);
+        border-bottom: 1px solid var(--border);
+      }
+      .endpoint-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .endpoint-title {
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+      .http-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 12px;
+        border-radius: 6px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+      }
+      .http-post {
+        background: rgba(16, 185, 129, 0.15);
+        color: var(--accent-green);
+        border: 1px solid rgba(16, 185, 129, 0.3);
+      }
+      .http-get {
+        background: rgba(59, 130, 246, 0.15);
+        color: var(--accent-blue);
+        border: 1px solid rgba(59, 130, 246, 0.3);
+      }
+      .url-bar {
+        display: flex;
+        align-items: center;
+        background: var(--bg-code);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 10px 16px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 13px;
+        color: var(--text-primary);
+        gap: 10px;
+        word-break: break-all;
+      }
+      .url-bar .copy-btn {
+        margin-left: auto;
+        background: transparent;
+        border: none;
+        color: var(--text-muted);
+        cursor: pointer;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        transition: all 0.2s;
+      }
+      .url-bar .copy-btn:hover {
+        background: var(--bg-hover);
+        color: var(--text-primary);
+      }
+
+      .endpoint-body {
+        padding: 28px;
+      }
+      .endpoint-desc {
+        color: var(--text-secondary);
+        font-size: 14.5px;
+        line-height: 1.8;
+        margin-bottom: 24px;
+      }
+
+      .sub-title {
+        font-size: 14px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        color: var(--text-muted);
+        margin: 24px 0 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .sub-title::before {
+        content: "";
+        width: 4px;
+        height: 14px;
+        background: var(--accent-blue);
+        border-radius: 2px;
+      }
+
+      /* Tables */
+      .table-container {
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        margin-bottom: 20px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+        text-align: left;
+      }
+      th {
+        background: var(--bg-card);
+        color: var(--text-secondary);
+        font-weight: 600;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+      td {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border);
+        color: var(--text-primary);
+        vertical-align: top;
+      }
+      tr:last-child td {
+        border-bottom: none;
+      }
+      tr:hover td {
+        background: rgba(255, 255, 255, 0.015);
+      }
+      td code {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12.5px;
+        background: var(--bg-code);
+        padding: 2px 6px;
+        border-radius: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.05);
+        color: #e2e8f0;
+      }
+      .req-badge {
+        display: inline-block;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .req-badge.required {
+        background: rgba(239, 68, 68, 0.15);
+        color: #f87171;
+      }
+      .req-badge.optional {
+        background: rgba(148, 163, 184, 0.15);
+        color: #94a3b8;
+      }
+
+      /* Code Blocks */
+      .code-box {
+        background: var(--bg-code);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        margin-bottom: 20px;
+        overflow: hidden;
+      }
+      .code-box-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 16px;
+        background: rgba(255, 255, 255, 0.02);
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+        color: var(--text-muted);
+        font-family: "JetBrains Mono", monospace;
+      }
+      .code-box pre {
+        padding: 16px;
+        overflow-x: auto;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: #e2e8f0;
+      }
+
+      /* Callout */
+      .callout {
+        padding: 16px 20px;
+        border-radius: var(--radius-sm);
+        margin: 20px 0;
+        display: flex;
+        gap: 14px;
+        font-size: 13.5px;
+        line-height: 1.6;
+      }
+      .callout-info {
+        background: rgba(59, 130, 246, 0.08);
+        border-left: 4px solid var(--accent-blue);
+        color: #93c5fd;
+      }
+      .callout-warn {
+        background: rgba(245, 158, 11, 0.08);
+        border-left: 4px solid var(--accent-yellow);
+        color: #fcd34d;
+      }
+      .callout-tip {
+        background: rgba(16, 185, 129, 0.08);
+        border-left: 4px solid var(--accent-green);
+        color: #6ee7b7;
+      }
+      .callout-danger {
+        background: rgba(239, 68, 68, 0.08);
+        border-left: 4px solid var(--accent-red);
+        color: #fca5a5;
+      }
+      .callout code {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12px;
+        background: var(--bg-code);
+        padding: 2px 6px;
+        border-radius: 4px;
+        border: 1px solid var(--border);
+        color: #e2e8f0;
+      }
+      .param-source-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+      .tag-source {
+        background: rgba(16, 185, 129, 0.15);
+        color: #34d399;
+        border: 1px solid rgba(16, 185, 129, 0.3);
+      }
+      .tag-consumer {
+        background: rgba(59, 130, 246, 0.15);
+        color: #60a5fa;
+        border: 1px solid rgba(59, 130, 246, 0.3);
+      }
+
+      /* JSON Syntax Highlighting */
+      .j-key {
+        color: #93c5fd;
+      }
+      .j-str {
+        color: #a7f3d0;
+      }
+      .j-num {
+        color: #fde047;
+      }
+      .j-bool {
+        color: #c084fc;
+      }
+      .j-null {
+        color: #f87171;
+      }
+
+      /* Responsive */
+      @media (max-width: 900px) {
+        .sidebar {
+          transform: translateX(-100%);
+        }
+        .sidebar.open {
+          transform: translateX(0);
+        }
+        .main {
+          margin-left: 0;
+          padding: 24px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <!-- Sidebar -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+          <div class="sidebar-logo">
+            <div class="icon">Y</div>
+            <div>
+              <div class="title">YOLO Platform</div>
+              <div class="subtitle">Store API Guide</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-search">
+          <input
+            type="text"
+            class="search-input"
+            id="searchBar"
+            placeholder="Filter endpoints..."
+            onkeyup="filterDocs()"
+          />
+        </div>
+
+        <nav class="sidebar-nav">
+          <div class="nav-section-title">Overview</div>
+          <a href="#overview" class="nav-item">Executive Summary</a>
+          <a href="#lifecycle" class="nav-item">Integration Lifecycle</a>
+          <a href="#quickstart" class="nav-item">Quick Start Workflow</a>
+          <a href="#credentials" class="nav-item">Store Credentials</a>
+
+          <div class="nav-section-title">1. Authentication</div>
+          <a href="#login" class="nav-item"
+            >1.1 Agent Login <span class="nav-badge badge-post">POST</span></a
+          >
+          <a href="#logout" class="nav-item"
+            >1.2 Agent Logout <span class="nav-badge badge-get">GET</span></a
+          >
+
+          <div class="nav-section-title">2. Player Management</div>
+          <a
+            href="#list_my_hierarchy"
+            class="nav-item"
+            style="color: var(--accent-blue); font-weight: 600"
+            >2.1 List My Hierarchy
+            <span class="nav-badge badge-post">POST</span></a
+          >
+          <a href="#create_player" class="nav-item"
+            >2.2 Create Player <span class="nav-badge badge-post">POST</span></a
+          >
+          <a href="#get_player_balance" class="nav-item"
+            >2.3 Player Balance
+            <span class="nav-badge badge-post">POST</span></a
+          >
+          <a href="#reset_player_pwd" class="nav-item"
+            >2.4 Reset Password
+            <span class="nav-badge badge-post">POST</span></a
+          >
+          <a href="#change_score" class="nav-item"
+            >2.5 Score Change <span class="nav-badge badge-post">POST</span></a
+          >
+          <a href="#order_records" class="nav-item"
+            >2.6 Order Records <span class="nav-badge badge-post">POST</span></a
+          >
+          <a href="#game_records" class="nav-item"
+            >2.7 Game Records <span class="nav-badge badge-post">POST</span></a
+          >
+
+          <div class="nav-section-title">3. Game Management</div>
+          <a href="#game_list" class="nav-item"
+            >3.1 Game List <span class="nav-badge badge-get">GET</span></a
+          >
+          <a href="#get_game_url" class="nav-item"
+            >3.2 Get Game URL <span class="nav-badge badge-post">POST</span></a
+          >
+          <a href="#kick_player" class="nav-item"
+            >3.3 Kick Player <span class="nav-badge badge-post">POST</span></a
+          >
+          <a href="#game_exit_notify" class="nav-item"
+            >3.4 Exit Webhook <span class="nav-badge badge-post">POST</span></a
+          >
+
+          <div class="nav-section-title">Reference</div>
+          <a href="#errors" class="nav-item">Status & Error Codes</a>
+          <a href="#matrix" class="nav-item">Connection Matrix</a>
+        </nav>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main">
+        <!-- Hero -->
+        <header class="hero" id="overview">
+          <div class="hero-badge">
+            <span class="dot"></span> STORE AGENT SPECIFICATION
+          </div>
+          <h1>YOLO Store API Documentation</h1>
+          <p>
+            Comprehensive integration reference for Store Operators. Store
+            agents manage players, execute balance recharges and redemptions,
+            query transaction and gaming histories, and generate secure HTML5
+            game launch URLs.
+          </p>
+
+          <div class="meta-cards" id="credentials">
+            <div class="meta-card">
+              <div class="label">Upstream Base URL</div>
+              <div class="value">https://agent.yolo777.game/api</div>
+            </div>
+            <div class="meta-card">
+              <div class="label">Auth Scheme</div>
+              <div class="value">Sanctum Bearer Token</div>
+            </div>
+            <div class="meta-card">
+              <div class="label">Store Username</div>
+              <div class="value">mystore123</div>
+            </div>
+            <div class="meta-card">
+              <div class="label">Store Password</div>
+              <div class="value">password123</div>
+            </div>
+          </div>
+        </header>
+
+        <!-- INTEGRATION LIFECYCLE (SVG DIAGRAM) -->
+        <section class="doc-section" id="lifecycle">
+          <div class="section-header">
+            <h2>Integration Lifecycle</h2>
+            <p>
+              Every integration follows a streamlined path: authenticate once,
+              then execute player and game operations using the session token.
+              Diagram groups match the API modules below.
+            </p>
+          </div>
+
+          <div class="panel scroll">
+            <svg
+              viewBox="0 0 980 470"
+              width="100%"
+              style="
+                min-width: 760px;
+                max-width: 1000px;
+                display: block;
+                margin: 0 auto;
+              "
+              role="img"
+              aria-label="Diagram of the YOLO store integration lifecycle"
+            >
+              <defs>
+                <marker
+                  id="ar"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto"
+                >
+                  <path d="M0 0L10 5L0 10z" fill="var(--text-muted)" />
+                </marker>
+              </defs>
+
+              <!-- Connecting Arrows -->
+              <g
+                fill="none"
+                stroke="var(--text-muted)"
+                stroke-width="1.8"
+                marker-end="url(#ar)"
+              >
+                <path d="M490 84V116" />
+                <path d="M490 176V206" />
+                <path d="M490 206H250V236" />
+                <path d="M490 206H730V236" />
+                <path d="M730 386V414" stroke-dasharray="5 4" />
+              </g>
+
+              <!-- Containers -->
+              <g stroke-width="1.6">
+                <!-- Step 1: Sign in -->
+                <rect
+                  x="360"
+                  y="20"
+                  width="260"
+                  height="64"
+                  rx="12"
+                  fill="var(--brand2)"
+                  stroke="var(--brand)"
+                  stroke-width="2"
+                />
+                <!-- Token Box -->
+                <rect
+                  x="390"
+                  y="116"
+                  width="200"
+                  height="60"
+                  rx="12"
+                  fill="var(--bg-card)"
+                  stroke="var(--border)"
+                  stroke-width="1.8"
+                />
+                <!-- Step 2: Manage Players Group -->
+                <rect
+                  x="30"
+                  y="236"
+                  width="440"
+                  height="200"
+                  rx="14"
+                  fill="rgba(59, 130, 246, 0.04)"
+                  stroke="var(--a)"
+                  stroke-dasharray="6 4"
+                  stroke-width="2"
+                />
+                <!-- Step 3: Run Games Group -->
+                <rect
+                  x="510"
+                  y="236"
+                  width="440"
+                  height="150"
+                  rx="14"
+                  fill="rgba(139, 92, 246, 0.04)"
+                  stroke="var(--c)"
+                  stroke-dasharray="6 4"
+                  stroke-width="2"
+                />
+                <!-- Step 4: Exit Webhook -->
+                <rect
+                  x="610"
+                  y="414"
+                  width="240"
+                  height="44"
+                  rx="12"
+                  fill="var(--bg-card)"
+                  stroke="var(--d)"
+                  stroke-width="2"
+                />
+              </g>
+
+              <!-- Titles & Descriptions -->
+              <g font-size="15" text-anchor="middle" fill="var(--text-primary)">
+                <text x="490" y="49" font-weight="700">1. Sign In</text>
+                <text
+                  x="490"
+                  y="69"
+                  font-size="13"
+                  font-family="'JetBrains Mono', monospace"
+                  fill="var(--brand)"
+                >
+                  POST /login
+                </text>
+
+                <text x="490" y="142" font-weight="700">Bearer Token</text>
+                <text
+                  x="490"
+                  y="162"
+                  font-size="12"
+                  fill="var(--text-secondary)"
+                >
+                  sent in Authorization header
+                </text>
+
+                <text x="250" y="262" font-weight="700" fill="var(--a)">
+                  2. Manage Players
+                </text>
+                <text x="730" y="262" font-weight="700" fill="var(--c)">
+                  3. Run Games
+                </text>
+                <text x="730" y="441" font-weight="700" fill="var(--d)">
+                  Exit Webhook to back_url
+                </text>
+              </g>
+
+              <!-- Endpoint Badges & Nodes inside groups -->
+              <g font-size="13" fill="var(--text-primary)">
+                <!-- Player Endpoints -->
+                <g transform="translate(50,278)">
+                  <rect
+                    width="190"
+                    height="34"
+                    rx="7"
+                    fill="var(--bg-secondary)"
+                    stroke="var(--border)"
+                  />
+                  <text
+                    x="12"
+                    y="22"
+                    font-family="'JetBrains Mono', monospace"
+                    font-size="12"
+                    fill="var(--a)"
+                    font-weight="600"
+                  >
+                    list_my_hierarchy
+                  </text>
+                </g>
+                <g transform="translate(260,278)">
+                  <rect
+                    width="190"
+                    height="34"
+                    rx="7"
+                    fill="var(--bg-secondary)"
+                    stroke="var(--border)"
+                  />
+                  <text
+                    x="12"
+                    y="22"
+                    font-family="'JetBrains Mono', monospace"
+                    font-size="12"
+                  >
+                    create_player
+                  </text>
+                </g>
+                <g transform="translate(50,322)">
+                  <rect
+                    width="190"
+                    height="34"
+                    rx="7"
+                    fill="var(--bg-secondary)"
+                    stroke="var(--border)"
+                  />
+                  <text
+                    x="12"
+                    y="22"
+                    font-family="'JetBrains Mono', monospace"
+                    font-size="12"
+                  >
+                    get_player_balance
+                  </text>
+                </g>
+                <g transform="translate(260,322)">
+                  <rect
+                    width="190"
+                    height="34"
+                    rx="7"
+                    fill="var(--bg-secondary)"
+                    stroke="var(--border)"
+                  />
+                  <text
+                    x="12"
+                    y="22"
+                    font-family="'JetBrains Mono', monospace"
+                    font-size="12"
+                  >
+                    change_score
+                  </text>
+                </g>
+                <g transform="translate(50,366)">
+                  <rect
+                    width="190"
+                    height="34"
+                    rx="7"
+                    fill="var(--bg-secondary)"
+                    stroke="var(--border)"
+                  />
+                  <text
+                    x="12"
+                    y="22"
+                    font-family="'JetBrains Mono', monospace"
+                    font-size="12"
+                  >
+                    reset_player_password
+                  </text>
+                </g>
+                <g transform="translate(260,366)">
+                  <rect
+                    width="190"
+                    height="34"
+                    rx="7"
+                    fill="var(--bg-secondary)"
+                    stroke="var(--border)"
+                  />
+                  <text
+                    x="12"
+                    y="22"
+                    font-family="'JetBrains Mono', monospace"
+                    font-size="12"
+                  >
+                    order_records
+                  </text>
+                </g>
+                <g transform="translate(150,406)">
+                  <text
+                    x="0"
+                    y="14"
+                    fill="var(--text-muted)"
+                    font-family="'JetBrains Mono', monospace"
+                    font-size="12"
+                  >
+                    + game_records
+                  </text>
+                </g>
+
+                <!-- Game Endpoints -->
+                <g transform="translate(530,278)">
+                  <rect
+                    width="190"
+                    height="34"
+                    rx="7"
+                    fill="var(--bg-secondary)"
+                    stroke="var(--border)"
+                  />
+                  <text
+                    x="12"
+                    y="22"
+                    font-family="'JetBrains Mono', monospace"
+                    font-size="12"
+                  >
+                    game_list
+                  </text>
+                </g>
+                <g transform="translate(740,278)">
+                  <rect
+                    width="190"
+                    height="34"
+                    rx="7"
+                    fill="var(--bg-secondary)"
+                    stroke="var(--border)"
+                  />
+                  <text
+                    x="12"
+                    y="22"
+                    font-family="'JetBrains Mono', monospace"
+                    font-size="12"
+                  >
+                    get_game_url
+                  </text>
+                </g>
+                <g transform="translate(740,326)">
+                  <rect
+                    width="190"
+                    height="34"
+                    rx="7"
+                    fill="var(--bg-secondary)"
+                    stroke="var(--border)"
+                  />
+                  <text
+                    x="12"
+                    y="22"
+                    font-family="'JetBrains Mono', monospace"
+                    font-size="12"
+                  >
+                    kick_player
+                  </text>
+                </g>
+                <text x="530" y="343" fill="var(--text-muted)" font-size="12">
+                  KindID becomes game_id
+                </text>
+              </g>
+
+              <!-- Intra-game links -->
+              <path
+                d="M720 295H740"
+                stroke="var(--text-muted)"
+                stroke-width="1.6"
+                marker-end="url(#ar)"
+              />
+              <path
+                d="M835 312V326"
+                stroke="var(--text-muted)"
+                stroke-width="1.6"
+                fill="none"
+              />
+            </svg>
+          </div>
+        </section>
+
+        <!-- QUICKSTART WORKFLOW -->
+        <section class="doc-section" id="quickstart">
+          <div class="section-header">
+            <h2>Quick Start Integration Workflow</h2>
+            <p>Follow these 5 core steps to complete your store integration.</p>
+          </div>
+
+          <ol class="steps">
+            <li>
+              <b>1. Sign In</b>
+              Call <code>POST /api/login</code> with store credentials and keep
+              the returned Bearer token.
+            </li>
+            <li>
+              <b>2. Discover or Create Player</b>
+              Call <code>POST /api/list_my_hierarchy</code> to query your player
+              roster or <code>POST /api/create_player</code> to register a new
+              player. Persist the numeric <code>user_id</code>.
+            </li>
+            <li>
+              <b>3. Transfer Score</b>
+              Recharge the player's balance using
+              <code>POST /api/change_score</code> (Type 1: Recharge).
+            </li>
+            <li>
+              <b>4. Select a Game</b>
+              Query <code>GET /api/game_list</code> and pick an active game's
+              <code>KindID</code> (ensure <code>MaintainStatus == 0</code>).
+            </li>
+            <li>
+              <b>5. Launch &amp; Play</b>
+              Call <code>POST /api/get_game_url</code> with
+              <code>user_id</code>, <code>game_id</code>, and
+              <code>back_url</code>, then load the returned URL in your app
+              webview or iframe.
+            </li>
+          </ol>
+
+          <div class="callout callout-warn">
+            <div>
+              <strong>Concurrency Lock Reminder:</strong> Upstream enforces a
+              strict 3-second Redis concurrency lock per player. Space API calls
+              for the same <code>user_id</code> at least 3 seconds apart to
+              avoid <code>429 Duplicate request</code>.
+            </div>
+          </div>
+
+          <div class="sub-title" style="margin-top: 32px">
+            API Parameter Interconnection Reference Table
+          </div>
+          <p
+            style="
+              font-size: 13.5px;
+              color: var(--text-secondary);
+              margin-bottom: 14px;
+            "
+          >
+            Use this master data lineage table to identify where to obtain each
+            request body parameter, token, and identifier across interconnected
+            APIs:
+          </p>
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Parameter</th>
+                  <th>Type</th>
+                  <th>Where to Take It (Source API &amp; Field)</th>
+                  <th>Used In (Consuming Request Bodies)</th>
+                  <th>Critical Integration Rule</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>token</code></td>
+                  <td><code>string</code></td>
+                  <td>
+                    <span class="param-source-tag tag-source">Source</span>
+                    <code>POST /api/login</code><br />
+                    Response field: <code>response.token</code>
+                  </td>
+                  <td>
+                    HTTP Header on all subsequent endpoints:<br />
+                    <code>Authorization: Bearer &lt;token&gt;</code>
+                  </td>
+                  <td>
+                    Sanctum bearer token. Cache in memory/Redis. Pass in all API
+                    requests (except the inbound game exit webhook).
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>user_id</code></td>
+                  <td><code>integer</code></td>
+                  <td>
+                    <span class="param-source-tag tag-source">Source</span>
+                    <strong>Existing Players:</strong><br />
+                    <code>POST /api/list_my_hierarchy</code> &rarr;
+                    <code>data.lists[].user_id</code><br /><br />
+                    <span class="param-source-tag tag-source">Source</span>
+                    <strong>New Players:</strong><br />
+                    <code>POST /api/create_player</code> &rarr;
+                    <code>userinfo.UserID</code>
+                  </td>
+                  <td>
+                    <span class="param-source-tag tag-consumer">Consumes</span
+                    ><br />
+                    • <code>POST /api/get_player_balance</code><br />
+                    • <code>POST /api/change_score</code><br />
+                    • <code>POST /api/reset_player_password</code><br />
+                    • <code>POST /api/order_records</code><br />
+                    • <code>POST /api/game_records</code><br />
+                    • <code>POST /api/get_game_url</code><br />
+                    • <code>POST /api/kick_player</code>
+                  </td>
+                  <td>
+                    <strong>MUST BE INTEGER:</strong> (e.g. <code>1038606</code>).
+                    Never pass the string username (<code>account</code> e.g.
+                    <code>"doc9889p"</code>). Passing a string causes
+                    <code>422 Unprocessable Content</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>game_id</code></td>
+                  <td><code>integer</code></td>
+                  <td>
+                    <span class="param-source-tag tag-source">Source</span>
+                    <code>GET /api/game_list</code><br />
+                    Catalog array index <code>[0]</code> (<code>KindID</code>)
+                  </td>
+                  <td>
+                    <span class="param-source-tag tag-consumer">Consumes</span
+                    ><br />
+                    • <code>POST /api/get_game_url</code>
+                  </td>
+                  <td>
+                    Ensure catalog index <code>[3] === 0</code>
+                    (<code>MaintainStatus</code> Normal) before launching.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>back_url</code></td>
+                  <td><code>string (URL)</code></td>
+                  <td>
+                    <span class="param-source-tag tag-source">Source</span>
+                    Operator Backend Webhook URL
+                  </td>
+                  <td>
+                    <span class="param-source-tag tag-consumer">Consumes</span
+                    ><br />
+                    • <code>POST /api/get_game_url</code>
+                  </td>
+                  <td>
+                    YOLO platform dispatches an HTTP POST exit notification to
+                    this URL when a player exits a game.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>amount</code> / <code>recharge_amount</code></td>
+                  <td><code>integer / float</code></td>
+                  <td>
+                    <span class="param-source-tag tag-source">Source</span>
+                    Store Wallet / Player Deposit Request
+                  </td>
+                  <td>
+                    <span class="param-source-tag tag-consumer">Consumes</span
+                    ><br />
+                    • <code>POST /api/change_score</code>
+                  </td>
+                  <td>
+                    Recharge (type 1) requires Store <code>userinfo.Score</code>
+                    &ge; amount.<br />Redeem (type 2) requires Player
+                    <code>data.balance</code> &ge; amount.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- SECTION 1: AUTHENTICATION -->
+        <section class="doc-section" id="auth-section">
+          <div class="section-header">
+            <h2>1. Authentication</h2>
+            <p>
+              Controls store operator identity verification and session
+              lifecycle. Tokens returned by <code>/api/login</code> must be
+              passed as Bearer tokens in all subsequent endpoints.
+            </p>
+          </div>
+
+          <!-- 1.1 Login -->
+          <article class="endpoint-card" id="login">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title">1.1 Agent Login</span>
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/login</span>
+                <button
+                  class="copy-btn"
+                  onclick="copyText('https://agent.yolo777.game/api/login')"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Authenticates the store operator against the upstream platform
+                and issues a Sanctum Bearer token. Also returns the store
+                operator's numerical <code>AgentID</code>,
+                <code>ChannelID</code>, and current score balance.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                None (Public authentication entrypoint).
+              </p>
+
+              <div class="sub-title">Request Headers</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Header</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>Accept</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Must be <code>application/json</code></td>
+                    </tr>
+                    <tr>
+                      <td><code>User-Agent</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>
+                        Client identifier (e.g.
+                        <code>PostmanRuntime/7.54.0</code>)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Query Parameters</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>username</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>
+                        Store operator account username (e.g.
+                        <code>mystore123</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>password</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>
+                        Store operator account password (e.g.
+                        <code>password123</code>)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="callout callout-info">
+                <div>
+                  <strong>Query Parameters Mandatory:</strong> The upstream YOLO
+                  server requires credentials passed in the query string
+                  (<code>/api/login?username=...&password=...</code>), not
+                  inside the JSON body.
+                </div>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X POST "https://agent.yolo777.game/api/login?username=mystore123&password=password123" \
+  -H "Accept: application/json" \
+  -H "User-Agent: PostmanRuntime/7.54.0"</code></pre>
+              </div>
+
+              <div class="sub-title">Response Fields</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Field</th>
+                      <th>Type</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>code</code></td>
+                      <td>integer</td>
+                      <td>
+                        Platform response code (<code>200</code> = success)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>userinfo.AgentID</code></td>
+                      <td>integer</td>
+                      <td>Unique numerical agent ID assigned to this store</td>
+                    </tr>
+                    <tr>
+                      <td><code>userinfo.AgentAccount</code></td>
+                      <td>string</td>
+                      <td>
+                        Authenticated account username
+                        (<code>"mystore123"</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>userinfo.Score</code></td>
+                      <td>string</td>
+                      <td>Store balance available for player recharges</td>
+                    </tr>
+                    <tr>
+                      <td><code>userinfo.ChannelID</code></td>
+                      <td>integer</td>
+                      <td>Platform channel / cluster identifier</td>
+                    </tr>
+                    <tr>
+                      <td><code>token</code></td>
+                      <td>string</td>
+                      <td>
+                        Sanctum Bearer token for authenticating subsequent
+                        requests
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Response (Success 200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"userinfo"</span>: {
+    <span class="j-key">"AgentID"</span>: <span class="j-num">55227</span>,
+    <span class="j-key">"AgentAccount"</span>: <span class="j-str">"mystore123"</span>,
+    <span class="j-key">"Score"</span>: <span class="j-str">"0.00"</span>,
+    <span class="j-key">"ChannelID"</span>: <span class="j-num">10022</span>
+  },
+  <span class="j-key">"token"</span>: <span class="j-str">"2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h"</span>
+}</code></pre>
+              </div>
+
+              <div class="sub-title">HTTP Status Codes</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Status</th>
+                      <th>Condition</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>200</code></td>
+                      <td>OK</td>
+                      <td>Authentication successful; valid token returned.</td>
+                    </tr>
+                    <tr>
+                      <td><code>422</code></td>
+                      <td>Unprocessable Content</td>
+                      <td>Incorrect password or non-existent account.</td>
+                    </tr>
+                    <tr>
+                      <td><code>500</code></td>
+                      <td>Internal Server Error</td>
+                      <td>Upstream database error.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path
+                        d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+                      ></path>
+                      <path
+                        d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                      ></path>
+                    </svg>
+                    <span>Where Parameters Originate &amp; Where Outputs Go</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Request Inputs (<code>username</code>, <code>password</code>):</strong>
+                      These are your store-level operator credentials issued during onboarding (e.g. <code>username=mystore123</code>, <code>password=password123</code>). Pass them via URL query parameters.
+                    </li>
+                    <li>
+                      <strong>Bearer Token Propagation (<code>response.token</code>):</strong>
+                      Save the returned <code>token</code> in your server-side session cache. You MUST pass this string as <code>Authorization: Bearer &lt;token&gt;</code> in all subsequent requests across the entire API suite.
+                    </li>
+                    <li>
+                      <strong>Store Balance Source (<code>userinfo.Score</code>):</strong>
+                      Returns your Store's available credit balance (e.g. <code>"0.00"</code> or <code>"10000.00"</code>). This is the source of funds for <code>POST /api/change_score</code> (Type 1 Recharge) &mdash; you cannot recharge players beyond this amount without topping up your store account.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 1.2 Logout -->
+          <article class="endpoint-card" id="logout">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title">1.2 Agent Logout</span>
+                <span class="http-badge http-get">GET</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/logout</span>
+                <button
+                  class="copy-btn"
+                  onclick="copyText('https://agent.yolo777.game/api/logout')"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Terminates the current operator session and revokes the active
+                Sanctum Bearer token on the server side.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Request Headers</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Header</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>Authorization</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td><code>Bearer &lt;token&gt;</code></td>
+                    </tr>
+                    <tr>
+                      <td><code>Accept</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Must be <code>application/json</code></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X GET "https://agent.yolo777.game/api/logout" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Accept: application/json"</code></pre>
+              </div>
+
+              <div class="sub-title">Example Response (200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"success"</span>
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-warn">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-yellow);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                      <line x1="12" y1="2" x2="12" y2="12"></line>
+                    </svg>
+                    <span>Token Lifecycle &amp; Reconnection Rules</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Token Source:</strong> Consumes the Bearer token generated by <code>POST /api/login</code> passed via the <code>Authorization: Bearer &lt;token&gt;</code> request header.
+                    </li>
+                    <li>
+                      <strong>Post-Logout State:</strong> Invalidation is immediate on the upstream platform. Discard the cached token in your application. Any subsequent request using this token will be rejected with HTTP <code>401 Unauthorized</code> until you re-authenticate via <code>POST /api/login</code>.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- SECTION 2: PLAYER MANAGEMENT -->
+        <section class="doc-section" id="player-section">
+          <div class="section-header">
+            <h2>2. Player Management</h2>
+            <p>
+              Operational core for Store operators. Manages the complete player
+              lifecycle: querying the registered roster, provisioning accounts,
+              checking balances, recharging and redeeming scores, and resetting
+              passwords.
+            </p>
+          </div>
+
+          <!-- 2.1 List My Hierarchy (PLACED AT TOP OF PLAYER MANAGEMENT) -->
+          <article
+            class="endpoint-card"
+            id="list_my_hierarchy"
+            style="border: 2px solid var(--accent-blue)"
+          >
+            <div
+              class="endpoint-header"
+              style="
+                background: linear-gradient(
+                  180deg,
+                  rgba(59, 130, 246, 0.12),
+                  var(--bg-card)
+                );
+              "
+            >
+              <div class="endpoint-title-row">
+                <span class="endpoint-title">2.1 List My Hierarchy</span>
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/list_my_hierarchy</span>
+                <button
+                  class="copy-btn"
+                  onclick="
+                    copyText('https://agent.yolo777.game/api/list_my_hierarchy')
+                  "
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="callout callout-tip" style="margin-top: 0">
+                <div>
+                  <strong>Primary Roster Lookup Endpoint:</strong> Retrieves the
+                  complete paginated roster of all player accounts directly
+                  belonging to the authenticated Store operator. Provides the
+                  authoritative platform <code>user_id</code> for every
+                  registered player.
+                </div>
+              </div>
+
+              <div class="endpoint-desc">
+                This endpoint queries the Store's player roster hierarchy. Use
+                it to discover existing player IDs, reconcile local player
+                databases, check real-time account balances, and view
+                registration timestamps.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Request Headers</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Header</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>Authorization</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td><code>Bearer &lt;token&gt;</code></td>
+                    </tr>
+                    <tr>
+                      <td><code>Content-Type</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td><code>application/json</code></td>
+                    </tr>
+                    <tr>
+                      <td><code>Accept</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td><code>application/json</code></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Request Body Parameters</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>page</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>Page index to retrieve (default: <code>1</code>)</td>
+                    </tr>
+                    <tr>
+                      <td><code>per_page</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>
+                        Records per page. Must be one of: <code>10</code>,
+                        <code>20</code>, <code>50</code>, <code>100</code>,
+                        <code>200</code> (default: <code>10</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>lang</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>
+                        Language code: <code>en</code>, <code>cn</code>,
+                        <code>vn</code>, <code>pt</code> (default:
+                        <code>en</code>)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X POST "https://agent.yolo777.game/api/list_my_hierarchy" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "page": 1,
+    "per_page": 10,
+    "lang": "en"
+  }'</code></pre>
+              </div>
+
+              <div class="sub-title">Response Fields</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Field</th>
+                      <th>Type</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>code</code></td>
+                      <td>integer</td>
+                      <td>Status code (<code>200</code> = success)</td>
+                    </tr>
+                    <tr>
+                      <td><code>data.total</code></td>
+                      <td>integer</td>
+                      <td>
+                        Total count of player accounts belonging to this store
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>data.lists[].user_id</code></td>
+                      <td>integer</td>
+                      <td>
+                        <strong>Platform UserID:</strong> Required for all
+                        player-specific API calls
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>data.lists[].account</code></td>
+                      <td>string</td>
+                      <td>
+                        Player account username (e.g. <code>"doc9889p"</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>data.lists[].balance</code></td>
+                      <td>string</td>
+                      <td>
+                        Current score balance formatted as a decimal string
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>data.lists[].created_at</code></td>
+                      <td>string</td>
+                      <td>
+                        Registration timestamp (<code>YYYY-MM-DD HH:mm:ss</code
+                        >)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>data.lists[].role</code></td>
+                      <td>string</td>
+                      <td>Role classification (<code>"player"</code>)</td>
+                    </tr>
+                    <tr>
+                      <td><code>data.lists[].parent_account</code></td>
+                      <td>string</td>
+                      <td>
+                        Parent store agent username (<code>"mystore123"</code>)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Response (Success 200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"success"</span>,
+  <span class="j-key">"data"</span>: {
+    <span class="j-key">"total"</span>: <span class="j-num">68</span>,
+    <span class="j-key">"lists"</span>: [
+      {
+        <span class="j-key">"user_id"</span>: <span class="j-num">1038606</span>,
+        <span class="j-key">"account"</span>: <span class="j-str">"doc9889p"</span>,
+        <span class="j-key">"balance"</span>: <span class="j-str">"0.00"</span>,
+        <span class="j-key">"created_at"</span>: <span class="j-str">"2026-09-30 00:10:45"</span>,
+        <span class="j-key">"role"</span>: <span class="j-str">"player"</span>,
+        <span class="j-key">"parent_account"</span>: <span class="j-str">"mystore123"</span>
+      },
+      {
+        <span class="j-key">"user_id"</span>: <span class="j-num">1038605</span>,
+        <span class="j-key">"account"</span>: <span class="j-str">"doc9869p"</span>,
+        <span class="j-key">"balance"</span>: <span class="j-str">"0.00"</span>,
+        <span class="j-key">"created_at"</span>: <span class="j-str">"2026-09-30 00:10:32"</span>,
+        <span class="j-key">"role"</span>: <span class="j-str">"player"</span>,
+        <span class="j-key">"parent_account"</span>: <span class="j-str">"mystore123"</span>
+      }
+    ]
+  }
+}</code></pre>
+              </div>
+
+              <div class="sub-title">HTTP Status Codes</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Status</th>
+                      <th>Condition</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>200</code></td>
+                      <td>OK</td>
+                      <td>Hierarchy retrieved successfully.</td>
+                    </tr>
+                    <tr>
+                      <td><code>400</code></td>
+                      <td>Bad Request</td>
+                      <td>
+                        Invalid <code>per_page</code> value (must be one of 10,
+                        20, 50, 100, 200).
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>401</code></td>
+                      <td>Unauthorized</td>
+                      <td>Missing or expired Bearer token.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path
+                        d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"
+                      ></path>
+                      <circle cx="8.5" cy="7" r="4"></circle>
+                      <polyline points="17 11 19 13 23 9"></polyline>
+                    </svg>
+                    <span>Primary Source of <code>user_id</code> for Existing Players</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Authoritative Source for <code>user_id</code>:</strong> The response array <code>data.lists[].user_id</code> contains the numeric platform ID for every player registered under your store (e.g. <code>1038606</code>).
+                    </li>
+                    <li>
+                      <strong>Where to Take and Pass <code>user_id</code>:</strong> Save this integer in your player database. It must be provided in the request body <code>{"user_id": &lt;integer&gt;}</code> for all downstream player operations:
+                      <ul style="margin: 4px 0 4px 18px">
+                        <li><code>POST /api/get_player_balance</code> &rarr; pass <code>{"user_id": list[i].user_id}</code> to check credit balance.</li>
+                        <li><code>POST /api/change_score</code> &rarr; pass <code>{"user_id": list[i].user_id, "amount": 100, "type": 1}</code> to recharge or redeem.</li>
+                        <li><code>POST /api/reset_player_password</code> &rarr; pass <code>{"user_id": list[i].user_id, "password": "..."}</code> to update player credentials.</li>
+                        <li><code>POST /api/order_records</code> &rarr; pass <code>{"user_id": list[i].user_id}</code> to audit score transfer history.</li>
+                        <li><code>POST /api/game_records</code> &rarr; pass <code>{"user_id": list[i].user_id}</code> to audit player bet/win logs.</li>
+                        <li><code>POST /api/get_game_url</code> &rarr; pass <code>{"user_id": list[i].user_id, "game_id": 9041, ...}</code> to launch game sessions.</li>
+                        <li><code>POST /api/kick_player</code> &rarr; pass <code>{"user_id": list[i].user_id}</code> to force-disconnect the player from a game table.</li>
+                      </ul>
+                    </li>
+                    <li>
+                      <strong>CRITICAL - Username vs UserID:</strong> Do NOT pass <code>data.lists[].account</code> (string, e.g. <code>"doc9889p"</code>) into endpoints expecting <code>user_id</code>. All downstream endpoints strictly require the integer ID (<code>1038606</code>). Passing a string username will cause HTTP <code>422 Unprocessable Content</code>.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2.2 Create Player -->
+          <article class="endpoint-card" id="create_player">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title">2.2 Create Player</span>
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/create_player</span>
+                <button
+                  class="copy-btn"
+                  onclick="
+                    copyText('https://agent.yolo777.game/api/create_player')
+                  "
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Registers a new player account directly subordinated to the
+                calling Store agent. Returns the generated unique platform
+                <code>UserID</code>, which must be saved and used in all
+                subsequent player operations.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Request Body Parameters</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>account</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>
+                        Unique username (6 to 24 characters, alphanumeric)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>password</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Player password (&ge; 6 characters)</td>
+                    </tr>
+                    <tr>
+                      <td><code>recharge_amount</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>
+                        Initial score credit on registration in yuan (default:
+                        <code>0</code>)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X POST "https://agent.yolo777.game/api/create_player" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "account": "doc9889p",
+    "password": "pass8896",
+    "recharge_amount": 0
+  }'</code></pre>
+              </div>
+
+              <div class="sub-title">Example Response (Success 200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"success"</span>,
+  <span class="j-key">"userinfo"</span>: {
+    <span class="j-key">"UserID"</span>: <span class="j-num">1038606</span>,
+    <span class="j-key">"account"</span>: <span class="j-str">"doc9889p"</span>,
+    <span class="j-key">"password"</span>: <span class="j-str">"pass8896"</span>
+  }
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path
+                        d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"
+                      ></path>
+                      <circle cx="8.5" cy="7" r="4"></circle>
+                      <line x1="20" y1="8" x2="20" y2="14"></line>
+                      <line x1="23" y1="11" x2="17" y2="11"></line>
+                    </svg>
+                    <span>Primary Source of <code>user_id</code> for New Players</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Where Request Body Comes From:</strong> <code>account</code> (username string) and <code>password</code> originate from your platform's user signup form or auto-provisioning service. <code>recharge_amount</code> (optional) is deducted from your Store balance (<code>userinfo.Score</code> from <code>POST /api/login</code>).
+                    </li>
+                    <li>
+                      <strong>Authoritative Source for New Player <code>user_id</code>:</strong> The response field <code>userinfo.UserID</code> (integer, e.g. <code>1038606</code>) is the platform's permanent unique identifier for this new player.
+                    </li>
+                    <li>
+                      <strong>Where to Take and Pass <code>userinfo.UserID</code>:</strong> Store this ID in your database linked to your internal player record. Feed it as the <code>user_id</code> parameter in:
+                      <ul style="margin: 4px 0 4px 18px">
+                        <li><code>POST /api/change_score</code> &rarr; pass <code>{"user_id": userinfo.UserID, "type": 1, "amount": 50}</code> to deposit gaming credits.</li>
+                        <li><code>POST /api/get_game_url</code> &rarr; pass <code>{"user_id": userinfo.UserID, "game_id": 9041, ...}</code> when the new player selects a game to play.</li>
+                        <li><code>POST /api/get_player_balance</code> &rarr; pass <code>{"user_id": userinfo.UserID}</code> to verify credit setup.</li>
+                      </ul>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2.3 Get Player Balance -->
+          <article class="endpoint-card" id="get_player_balance">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title">2.3 Get Player Balance</span>
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/get_player_balance</span>
+                <button
+                  class="copy-btn"
+                  onclick="
+                    copyText(
+                      'https://agent.yolo777.game/api/get_player_balance',
+                    )
+                  "
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Queries the current real-time score / balance of an individual
+                player.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Request Body Parameters</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>user_id</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>
+                        Numerical Player UserID (e.g. <code>1038606</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>lang</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>
+                        Language code: <code>en</code>, <code>cn</code>,
+                        <code>vn</code>, <code>pt</code> (default:
+                        <code>en</code>)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X POST "https://agent.yolo777.game/api/get_player_balance" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "user_id": 1038606,
+    "lang": "en"
+  }'</code></pre>
+              </div>
+
+              <div class="sub-title">Example Response (Success 200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"data"</span>: {
+    <span class="j-key">"user_id"</span>: <span class="j-num">1038606</span>,
+    <span class="j-key">"balance"</span>: <span class="j-num">0</span>,
+    <span class="j-key">"query_time"</span>: <span class="j-str">"2026-09-30T05:10:45.874222Z"</span>
+  },
+  <span class="j-key">"message"</span>: <span class="j-str">"success"</span>
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path d="M12 1v22"></path>
+                      <path
+                        d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"
+                      ></path>
+                    </svg>
+                    <span>Where to Take <code>user_id</code> &amp; Balance Synchronization Lifecycle</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Where to Take <code>user_id</code>:</strong> Take <code>user_id</code> from either:
+                      <ul style="margin: 4px 0 4px 18px">
+                        <li><code>POST /api/create_player</code> &rarr; <code>userinfo.UserID</code> (newly created players), OR</li>
+                        <li><code>POST /api/list_my_hierarchy</code> &rarr; <code>data.lists[].user_id</code> (existing players from roster).</li>
+                      </ul>
+                      Pass it in the request body as an integer: <code>{"user_id": 1038606}</code>.
+                    </li>
+                    <li>
+                      <strong>Mandatory Pre-Redemption Step:</strong> Before calling <code>POST /api/change_score</code> with <code>type: 2</code> (Redeem), call <code>get_player_balance</code> first to confirm <code>data.balance &gt;= redeem_amount</code>. Attempting to redeem more than the available balance will result in an upstream error.
+                    </li>
+                    <li>
+                      <strong>Post-Game Exit Sync:</strong> When your webhook receives a game exit callback at your <code>back_url</code>, immediately call <code>get_player_balance</code> with that <code>user_id</code> to synchronize the player's updated credits after gameplay.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2.4 Reset Player Password -->
+          <article class="endpoint-card" id="reset_player_pwd">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title">2.4 Reset Player Password</span>
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span
+                  >https://agent.yolo777.game/api/reset_player_password</span
+                >
+                <button
+                  class="copy-btn"
+                  onclick="
+                    copyText(
+                      'https://agent.yolo777.game/api/reset_player_password',
+                    )
+                  "
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Forces an administrative password reset for a player account
+                under this Store. Does not require knowledge of previous
+                password.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Request Body Parameters</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>user_id</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Target Player UserID (e.g. <code>1038606</code>)</td>
+                    </tr>
+                    <tr>
+                      <td><code>new_password</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>New password string (6 to 24 characters)</td>
+                    </tr>
+                    <tr>
+                      <td><code>lang</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>Language code (default: <code>en</code>)</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X POST "https://agent.yolo777.game/api/reset_player_password" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "user_id": 1038606,
+    "new_password": "newPassword123",
+    "lang": "en"
+  }'</code></pre>
+              </div>
+
+              <div class="sub-title">Example Response (Success 200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"success"</span>
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <rect
+                        x="3"
+                        y="11"
+                        width="18"
+                        height="11"
+                        rx="2"
+                        ry="2"
+                      ></rect>
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                    <span>Where to Take <code>user_id</code> &amp; Security Interconnection</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Where to Take <code>user_id</code>:</strong> Take <code>user_id</code> from <code>POST /api/create_player</code> (<code>userinfo.UserID</code>) or <code>POST /api/list_my_hierarchy</code> (<code>data.lists[].user_id</code>). Must be an integer: <code>{"user_id": 1038606, "password": "newSecurePassword123"}</code>.
+                    </li>
+                    <li>
+                      <strong>Where to Take <code>password</code>:</strong> Provided by your operator admin panel or customer service password reset ticket. Plaintext, 6 to 20 characters.
+                    </li>
+                    <li>
+                      <strong>Coupling with <code>POST /api/kick_player</code>:</strong> If resetting a password because an account was compromised or while the player is currently playing, call <code>POST /api/kick_player</code> with this <code>user_id</code> first to sever any active in-game WebSocket sessions and prevent unauthorized gameplay.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2.5 Score Change (Recharge / Redeem) -->
+          <article class="endpoint-card" id="change_score">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title"
+                  >2.5 Player Score Change (Recharge / Redeem)</span
+                >
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/change_score</span>
+                <button
+                  class="copy-btn"
+                  onclick="
+                    copyText('https://agent.yolo777.game/api/change_score')
+                  "
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Transfers credit score between the Store agent and a player:
+                <br />• <strong>Type 1 (Recharge):</strong> Deducts score from
+                the Store agent balance and credits the player account. <br />•
+                <strong>Type 2 (Redeem):</strong> Deducts score from the player
+                account and refunds it back to the Store agent balance.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Request Body Parameters</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>user_id</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Target player UserID (e.g. <code>1038606</code>)</td>
+                    </tr>
+                    <tr>
+                      <td><code>recharge_amount</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Amount to transfer in yuan (integer &gt; 0)</td>
+                    </tr>
+                    <tr>
+                      <td><code>type</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>
+                        <code>1</code> = Recharge (default), <code>2</code> =
+                        Redeem
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>remark</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>Audit remark note (max 512 characters)</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X POST "https://agent.yolo777.game/api/change_score" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "user_id": 1038606,
+    "type": 1,
+    "recharge_amount": 10,
+    "remark": "test recharge"
+  }'</code></pre>
+              </div>
+
+              <div class="sub-title">Example Response (Success 200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"success"</span>
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                    </svg>
+                    <span>Where to Take <code>user_id</code> &amp; Fund Flow Interconnection</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Where to Take <code>user_id</code>:</strong> Take <code>user_id</code> from <code>POST /api/create_player</code> (<code>userinfo.UserID</code>) or <code>POST /api/list_my_hierarchy</code> (<code>data.lists[].user_id</code>). Pass as integer: <code>{"user_id": 1038606, "type": 1, "recharge_amount": 100}</code>.
+                    </li>
+                    <li>
+                      <strong>Where to Take Funds &amp; Balance Prerequisites:</strong>
+                      <ul style="margin: 4px 0 4px 18px">
+                        <li><strong>For Recharge (<code>type: 1</code>):</strong> Funds are deducted from Store Operator balance. Check that <code>userinfo.Score</code> returned by <code>POST /api/login</code> is &ge; <code>recharge_amount</code>.</li>
+                        <li><strong>For Redeem (<code>type: 2</code>):</strong> Funds are deducted from Player balance and credited to Store Operator. Call <code>POST /api/get_player_balance</code> first to verify player <code>data.balance &gt;= recharge_amount</code>. If player is active in a game, call <code>POST /api/kick_player</code> first to release in-game locked credits.</li>
+                      </ul>
+                    </li>
+                    <li>
+                      <strong>Downstream Verification &amp; Auditing:</strong>
+                      <ul style="margin: 4px 0 4px 18px">
+                        <li>Call <code>POST /api/get_player_balance</code> with the same <code>user_id</code> immediately after score transfer to verify the new player balance.</li>
+                        <li>Call <code>POST /api/order_records</code> with <code>{"user_id": 1038606}</code> to view the audited financial ledger entry and confirm transaction status.</li>
+                      </ul>
+                    </li>
+                    <li>
+                      <strong>Concurrency Constraint:</strong> Upstream enforces a 3-second Redis concurrency lock per <code>user_id</code>. Never dispatch parallel transfer requests for the same player within 3 seconds.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2.6 Order Records -->
+          <article class="endpoint-card" id="order_records">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title">2.6 Order Records Query</span>
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/order_records</span>
+                <button
+                  class="copy-btn"
+                  onclick="
+                    copyText('https://agent.yolo777.game/api/order_records')
+                  "
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Queries historical recharge and redemption order records for a
+                specific player within a specified date window.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Request Body Parameters</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>user_id</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Player UserID (e.g. <code>1038606</code>)</td>
+                    </tr>
+                    <tr>
+                      <td><code>start_date</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Query start date (<code>YYYY-MM-DD</code>)</td>
+                    </tr>
+                    <tr>
+                      <td><code>end_date</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Query end date (<code>YYYY-MM-DD</code>)</td>
+                    </tr>
+                    <tr>
+                      <td><code>type</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>
+                        <code>1</code> = Recharge (default), <code>2</code> =
+                        Redeem
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>per_page</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>
+                        Page size: <code>10</code>, <code>20</code>,
+                        <code>50</code>, <code>100</code>,
+                        <code>200</code> (default: <code>20</code>)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X POST "https://agent.yolo777.game/api/order_records" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "user_id": 1038606,
+    "start_date": "2026-09-01",
+    "end_date": "2026-09-30",
+    "type": 1,
+    "per_page": 20
+  }'</code></pre>
+              </div>
+
+              <div class="sub-title">Example Response (Success 200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"success"</span>,
+  <span class="j-key">"data"</span>: {
+    <span class="j-key">"total"</span>: <span class="j-num">0</span>,
+    <span class="j-key">"lists"</span>: []
+  }
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path
+                        d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+                      ></path>
+                      <polyline points="14 2 14 8 20 8"></polyline>
+                      <line x1="16" y1="13" x2="8" y2="13"></line>
+                      <line x1="16" y1="17" x2="8" y2="17"></line>
+                      <polyline points="10 9 9 9 8 9"></polyline>
+                    </svg>
+                    <span>Where to Take <code>user_id</code> &amp; Financial Audit Lineage</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Where to Take <code>user_id</code>:</strong> Optional filter. Take <code>user_id</code> from <code>POST /api/create_player</code> (<code>userinfo.UserID</code>) or <code>POST /api/list_my_hierarchy</code> (<code>data.lists[].user_id</code>). Pass as integer: <code>{"user_id": 1038606}</code> to view transaction history for a single player, or omit / pass <code>null</code> to query all store transactions.
+                    </li>
+                    <li>
+                      <strong>Interconnection with <code>POST /api/change_score</code>:</strong> Every score change executed via <code>change_score</code> generates an immutable ledger row here (showing <code>order_id</code>, <code>amount</code>, <code>type</code>, <code>balance_before</code>, and <code>balance_after</code>). Use this endpoint to reconcile your local wallet accounting against the upstream YOLO platform.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2.7 Game Records -->
+          <article class="endpoint-card" id="game_records">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title">2.7 Game Records Query</span>
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/game_records</span>
+                <button
+                  class="copy-btn"
+                  onclick="
+                    copyText('https://agent.yolo777.game/api/game_records')
+                  "
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Queries detailed gameplay wagering and payout records for a
+                player across all launched game sessions within a date range.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Request Body Parameters</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>user_id</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>
+                        Player UserID to filter (e.g. <code>1038606</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>start_date</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Query start date (<code>YYYY-MM-DD</code>)</td>
+                    </tr>
+                    <tr>
+                      <td><code>end_date</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Query end date (<code>YYYY-MM-DD</code>)</td>
+                    </tr>
+                    <tr>
+                      <td><code>per_page</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>
+                        Items per page: <code>10</code>, <code>20</code>,
+                        <code>50</code>, <code>100</code>, <code>200</code>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X POST "https://agent.yolo777.game/api/game_records" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "user_id": 1038606,
+    "start_date": "2026-09-01",
+    "end_date": "2026-09-30",
+    "per_page": 20
+  }'</code></pre>
+              </div>
+
+              <div class="sub-title">Example Response (Success 200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"success"</span>,
+  <span class="j-key">"data"</span>: {
+    <span class="j-key">"total"</span>: <span class="j-num">0</span>,
+    <span class="j-key">"lists"</span>: []
+  }
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <polyline points="12 6 12 12 16 14"></polyline>
+                    </svg>
+                    <span>Where to Take <code>user_id</code> &amp; Gameplay Audit Flow</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Where to Take <code>user_id</code>:</strong> Optional filter. Take <code>user_id</code> from <code>POST /api/create_player</code> (<code>userinfo.UserID</code>) or <code>POST /api/list_my_hierarchy</code> (<code>data.lists[].user_id</code>). Pass as integer: <code>{"user_id": 1038606}</code> to inspect bet history for a specific player.
+                    </li>
+                    <li>
+                      <strong>Interconnection with <code>POST /api/get_game_url</code> and <code>back_url</code>:</strong> Whenever a player finishes playing games launched via <code>get_game_url</code> and the exit callback is received at your <code>back_url</code>, call <code>POST /api/game_records</code> with that player's <code>user_id</code> and dates to fetch round-by-round bet amounts, win amounts, rake, and game IDs.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- SECTION 3: GAME MANAGEMENT -->
+        <section class="doc-section" id="game-section">
+          <div class="section-header">
+            <h2>3. Game Management</h2>
+            <p>
+              Connects players with the interactive gaming catalog. Retrieve
+              active game titles, generate single-sign-on (SSO) launch URLs,
+              evict players from tables, and receive exit webhooks.
+            </p>
+          </div>
+
+          <!-- 3.1 Game List -->
+          <article class="endpoint-card" id="game_list">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title">3.1 Query Game List</span>
+                <span class="http-badge http-get">GET</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/game_list</span>
+                <button
+                  class="copy-btn"
+                  onclick="copyText('https://agent.yolo777.game/api/game_list')"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Retrieves the complete catalog of games currently hosted on the
+                platform, categorized into sections (<code>hot</code>,
+                <code>new</code>, <code>other</code>), along with live game
+                socket server IP addresses and room configurations.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Tuple Structure for Game Items</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 12px;
+                "
+              >
+                Each game item is encoded as a positional array:
+                <code
+                  >[KindID, TypeID, rooms, MaintainStatus, GameName,
+                  ThumbnailURL]</code
+                >
+              </p>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Index</th>
+                      <th>Field</th>
+                      <th>Type</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>[0]</code></td>
+                      <td><code>KindID</code></td>
+                      <td>integer</td>
+                      <td>
+                        <strong>Game ID:</strong> Pass as
+                        <code>game_id</code> to
+                        <code>/api/get_game_url</code> (e.g. <code>9041</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>[1]</code></td>
+                      <td><code>TypeID</code></td>
+                      <td>integer</td>
+                      <td>Game category identifier</td>
+                    </tr>
+                    <tr>
+                      <td><code>[2]</code></td>
+                      <td><code>rooms</code></td>
+                      <td>array</td>
+                      <td>
+                        Room config:
+                        <code
+                          >[[MinEnterScore, ServerPort, ipIndex,
+                          ServerID]]</code
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>[3]</code></td>
+                      <td><code>MaintainStatus</code></td>
+                      <td>integer</td>
+                      <td>
+                        <code>0</code> = Normal / Active, <code>1</code> =
+                        Maintenance
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>[4]</code></td>
+                      <td><code>GameName</code></td>
+                      <td>string</td>
+                      <td>
+                        Display title of the game (e.g.
+                        <code>"huff-n-more-puf"</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>[5]</code></td>
+                      <td><code>Thumbnail</code></td>
+                      <td>string</td>
+                      <td>Fully qualified image URL for game tile / poster</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X GET "https://agent.yolo777.game/api/game_list" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Accept: application/json"</code></pre>
+              </div>
+
+              <div class="sub-title">Example Response (Success 200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"success"</span>,
+  <span class="j-key">"data"</span>: {
+    <span class="j-key">"ip_list"</span>: [
+      <span class="j-str">"3.91.254.3"</span>
+    ],
+    <span class="j-key">"hot"</span>: [
+      [
+        <span class="j-num">9041</span>,
+        <span class="j-num">4</span>,
+        [
+          [<span class="j-num">0</span>, <span class="j-num">9041</span>, <span class="j-num">0</span>, <span class="j-num">87</span>]
+        ],
+        <span class="j-num">0</span>,
+        <span class="j-str">"huff-n-more-puf"</span>,
+        <span class="j-str">"http://qweosss.oss-us-east-1.aliyuncs.com/pro/002Beta/game_icon/yolo/dt_game_b9041.png"</span>
+      ]
+    ],
+    <span class="j-key">"new"</span>: [],
+    <span class="j-key">"other"</span>: []
+  }
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    <span>Primary Source of <code>game_id</code> for Game Launch</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Authoritative Source for <code>game_id</code>:</strong> The first element of each game tuple array (index <code>[0]</code>, e.g. <code>9041</code>) is the platform's numeric <code>KindID</code> / <code>game_id</code>.
+                    </li>
+                    <li>
+                      <strong>Where to Pass <code>game_id</code>:</strong> Pass this integer directly into <code>POST /api/get_game_url</code> in the request body: <code>{"game_id": 9041, ...}</code>.
+                    </li>
+                    <li>
+                      <strong>Maintenance Status Filter:</strong> Always inspect index <code>[3]</code> (<code>MaintainStatus</code>) before offering games to players. Only launch games where <code>MaintainStatus === 0</code> (Normal). If <code>1</code>, the game server is undergoing maintenance and launch attempts may fail.
+                    </li>
+                    <li>
+                      <strong>Lobby Caching Strategy:</strong> Cache this catalog in your application server (e.g. Redis) for 15&ndash;60 minutes with game icons (index <code>[5]</code>) and names (index <code>[4]</code>) to build your game selection lobby.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 3.2 Get Game URL -->
+          <article class="endpoint-card" id="get_game_url">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title"
+                  >3.2 Enter Game (Get Game URL)</span
+                >
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/get_game_url</span>
+                <button
+                  class="copy-btn"
+                  onclick="
+                    copyText('https://agent.yolo777.game/api/get_game_url')
+                  "
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Generates a signed HTML5 gameplay URL with embedded single-use
+                authentication tokens, routing parameters, and exit notification
+                callbacks. The player's browser or webview opens this URL to
+                launch the game directly.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Request Body Parameters</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>user_id</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>Player UserID (e.g. <code>1038606</code>)</td>
+                    </tr>
+                    <tr>
+                      <td><code>game_id</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>
+                        Game KindID from <code>game_list</code> (e.g.
+                        <code>9041</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>back_url</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>
+                        URL destination to receive exit notifications and
+                        redirect player
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>lang</code></td>
+                      <td>string</td>
+                      <td><span class="req-badge optional">Optional</span></td>
+                      <td>
+                        Language: <code>en</code>, <code>cn</code>,
+                        <code>vn</code>, <code>pt</code> (default:
+                        <code>en</code>)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X POST "https://agent.yolo777.game/api/get_game_url" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "user_id": 1038606,
+    "game_id": 9041,
+    "lang": "en",
+    "back_url": "https://agent.yolo777.game/api/game-exit-notify"
+  }'</code></pre>
+              </div>
+
+              <div class="sub-title">Example Response (Success 200 OK)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"success"</span>,
+  <span class="j-key">"game_url"</span>: <span class="j-str">"https://h5.yolo777.game/YOLO/?UserID=1038606&amp;token=cf17f082e70855ff595c774ee2fa7504&amp;ChannelID=10022&amp;userGUID=1cc9b883-19c6-453d-ac67-d5f2e34b029d&amp;isOpenKickOut=0&amp;bgUrl=&amp;GameID=9041&amp;ServerID=87&amp;ServerAddr=3.91.254.3&amp;serverPort=9041&amp;apiScreen=1&amp;lang=en&amp;apiType=1&amp;backUrl=https%3A%2F%2Fagent.yolo777.game%2Fapi%2Fgame-exit-notify"</span>
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path
+                        d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+                      ></path>
+                      <path
+                        d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                      ></path>
+                    </svg>
+                    <span>Where to Take All Request Body Parameters &amp; Launch Flow</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Where to Take <code>user_id</code> (integer):</strong>
+                      <ul style="margin: 4px 0 4px 18px">
+                        <li>From <code>POST /api/create_player</code> &rarr; <code>userinfo.UserID</code> (new player), OR</li>
+                        <li>From <code>POST /api/list_my_hierarchy</code> &rarr; <code>data.lists[].user_id</code> (existing player).</li>
+                        <li><em>Warning:</em> Must be an integer (e.g. <code>1038606</code>). Never pass the username string!</li>
+                      </ul>
+                    </li>
+                    <li>
+                      <strong>Where to Take <code>game_id</code> (integer):</strong>
+                      <ul style="margin: 4px 0 4px 18px">
+                        <li>From <code>GET /api/game_list</code> &rarr; game tuple index <code>[0]</code> (<code>KindID</code>, e.g. <code>9041</code>). Must verify index <code>[3] === 0</code>.</li>
+                      </ul>
+                    </li>
+                    <li>
+                      <strong>Where to Take <code>back_url</code> (string URL):</strong>
+                      <ul style="margin: 4px 0 4px 18px">
+                        <li>Supplied by your platform backend (e.g. <code>"https://your-domain.com/api/yolo/game-exit-notify"</code>). This is where the YOLO server sends exit webhooks when the player leaves the game.</li>
+                      </ul>
+                    </li>
+                    <li>
+                      <strong>Where Output URL Goes (<code>data.game_url</code>):</strong> Load the returned H5 URL in your player's web browser, mobile WebView, or iframe. Tokens inside the URL are dynamic and single-use; generate a fresh URL each time a player launches a game.</li>
+                    <li>
+                      <strong>Downstream Exit Cycle:</strong> When player finishes, YOLO game server triggers HTTP POST to your <code>back_url</code> &rarr; triggers your system to call <code>POST /api/get_player_balance</code> and <code>POST /api/game_records</code>.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 3.3 Kick Player -->
+          <article class="endpoint-card" id="kick_player">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title">3.3 Kick Player From Game</span>
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span>https://agent.yolo777.game/api/kick_player</span>
+                <button
+                  class="copy-btn"
+                  onclick="
+                    copyText('https://agent.yolo777.game/api/kick_player')
+                  "
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                Forces an immediate eviction of a player from their active game
+                server room. Clears active socket connections and returns any
+                uncommitted table credits back to their account balance.
+              </div>
+
+              <div class="sub-title">Authentication</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 16px;
+                "
+              >
+                <strong>Required:</strong> Bearer Token (<code
+                  >Authorization: Bearer &lt;token&gt;</code
+                >).
+              </p>
+
+              <div class="sub-title">Request Body Parameters</div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Required</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>user_id</code></td>
+                      <td>integer</td>
+                      <td><span class="req-badge required">Required</span></td>
+                      <td>
+                        Player UserID to disconnect (e.g. <code>1038606</code>)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Request</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>cURL</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>curl -X POST "https://agent.yolo777.game/api/kick_player" \
+  -H "Authorization: Bearer 2834|az7HgbqL7ED3OOxib2yWSUZ7R1YSmeNxSSTu2D7h" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "user_id": 1038606
+  }'</code></pre>
+              </div>
+
+              <div class="sub-title">Example Response (Player Not In Room)</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"failed"</span>
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                      <line x1="12" y1="2" x2="12" y2="12"></line>
+                    </svg>
+                    <span>Where to Take <code>user_id</code> &amp; Eviction Interconnection</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Where to Take <code>user_id</code>:</strong> Take <code>user_id</code> from <code>POST /api/create_player</code> (<code>userinfo.UserID</code>) or <code>POST /api/list_my_hierarchy</code> (<code>data.lists[].user_id</code>). Pass as integer: <code>{"user_id": 1038606}</code>.
+                    </li>
+                    <li>
+                      <strong>Interconnection with Active Sessions:</strong> Targets sessions started via <code>POST /api/get_game_url</code>. Calling this severs the player's WebSocket connection to the game table, saves pending game states, and frees locked score back to the player wallet.
+                    </li>
+                    <li>
+                      <strong>Required Step Before Full Redeem or Password Reset:</strong> If a player requests a full score withdrawal (<code>change_score</code> <code>type: 2</code>) or password reset while potentially playing, call <code>kick_player</code> first to prevent concurrent game bet race conditions.
+                    </li>
+                    <li>
+                      <strong>Expected <code>"message": "failed"</code>:</strong> If the player was not active in a game room, the platform returns HTTP 200 with <code>"message": "failed"</code>. This is normal and confirms the player was already offline.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 3.4 Game Exit Webhook -->
+          <article class="endpoint-card" id="game_exit_notify">
+            <div class="endpoint-header">
+              <div class="endpoint-title-row">
+                <span class="endpoint-title"
+                  >3.4 Game Exit Notification (Webhook Callback)</span
+                >
+                <span class="http-badge http-post">POST</span>
+              </div>
+              <div class="url-bar">
+                <span
+                  >Configured by Store via back_url in /api/get_game_url</span
+                >
+              </div>
+            </div>
+            <div class="endpoint-body">
+              <div class="endpoint-desc">
+                <strong>Inbound Webhook Specification:</strong> When a player
+                leaves a game session (by clicking exit, getting disconnected,
+                or timing out), the YOLO platform server dispatches an HTTP POST
+                request to the <code>back_url</code> provided when launching the
+                game.
+              </div>
+
+              <div class="sub-title">
+                Inbound Payload Fields (Dispatched by YOLO)
+              </div>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>user_id</code></td>
+                      <td>integer</td>
+                      <td>Player UserID who exited the game session</td>
+                    </tr>
+                    <tr>
+                      <td><code>game_id</code></td>
+                      <td>integer</td>
+                      <td>Game KindID exited from</td>
+                    </tr>
+                    <tr>
+                      <td><code>exit_type</code></td>
+                      <td>string</td>
+                      <td>
+                        Exit reason: <code>"normal"</code>,
+                        <code>"kicked"</code>, <code>"timeout"</code>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>exit_time</code></td>
+                      <td>string</td>
+                      <td>ISO 8601 UTC timestamp of session termination</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sub-title">Example Inbound Webhook Payload</div>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>Webhook JSON Payload</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"user_id"</span>: <span class="j-num">1038606</span>,
+  <span class="j-key">"game_id"</span>: <span class="j-num">9041</span>,
+  <span class="j-key">"exit_type"</span>: <span class="j-str">"normal"</span>,
+  <span class="j-key">"exit_time"</span>: <span class="j-str">"2026-09-30T05:20:00Z"</span>
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Receiver Expected Response</div>
+              <p
+                style="
+                  font-size: 13.5px;
+                  color: var(--text-secondary);
+                  margin-bottom: 12px;
+                "
+              >
+                Your webhook server must reply with HTTP
+                <code>200 OK</code> within 3 seconds:
+              </p>
+              <div class="code-box">
+                <div class="code-box-header">
+                  <span>Receiver JSON Response</span
+                  ><button class="copy-btn" onclick="copyCode(this)">
+                    Copy
+                  </button>
+                </div>
+                <pre><code>{
+  <span class="j-key">"code"</span>: <span class="j-num">200</span>,
+  <span class="j-key">"message"</span>: <span class="j-str">"Received"</span>
+}</code></pre>
+              </div>
+
+              <div class="sub-title">Interconnection &amp; Parameter Flow Notes</div>
+              <div class="callout callout-info">
+                <div style="width: 100%">
+                  <div
+                    style="
+                      font-weight: 700;
+                      margin-bottom: 8px;
+                      color: var(--accent-blue);
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    "
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <polyline
+                        points="22 12 18 12 15 21 9 3 6 12 2 12"
+                      ></polyline>
+                    </svg>
+                    <span>Webhook Parameter Origins &amp; Downstream Action Flow</span>
+                  </div>
+                  <ul style="margin: 0 0 0 18px; line-height: 1.8">
+                    <li>
+                      <strong>Where Parameters Come From:</strong> Dispatched by upstream YOLO platform game servers to the exact <code>back_url</code> you provided in <code>POST /api/get_game_url</code>. The payload includes the player's <code>user_id</code> (integer), the game exited from <code>game_id</code> (integer), and the termination reason <code>exit_type</code> (e.g. <code>"normal"</code>, <code>"kicked"</code>, <code>"timeout"</code>).
+                    </li>
+                    <li>
+                      <strong>Mandatory Downstream Action Flow:</strong>
+                      <ol style="margin: 4px 0 4px 18px">
+                        <li><strong>Acknowledge Fast:</strong> Immediately respond with HTTP <code>200 OK</code> <code>{"code": 200, "message": "Received"}</code> within 3 seconds.</li>
+                        <li><strong>Balance Refresh:</strong> Call <code>POST /api/get_player_balance</code> using the received <code>user_id</code> to synchronize the player's updated balance in your local database.</li>
+                        <li><strong>Game History Audit:</strong> Call <code>POST /api/game_records</code> with <code>user_id</code> and current date to fetch the wager and win records generated during the session.</li>
+                      </ol>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- SECTION 4: ERROR CODES & TROUBLESHOOTING -->
+        <section class="doc-section" id="errors">
+          <div class="section-header">
+            <h2>4. Platform Error Codes & Troubleshooting</h2>
+            <p>
+              Reference guide for error resolution and handling upstream
+              responses.
+            </p>
+          </div>
+
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>HTTP Code</th>
+                  <th>Platform Code</th>
+                  <th>Message / Symptom</th>
+                  <th>Root Cause</th>
+                  <th>Operator Resolution</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>200</code></td>
+                  <td><code>200</code></td>
+                  <td><code>"message": "failed"</code></td>
+                  <td>Player not currently seated in an active game room</td>
+                  <td>
+                    Occurs during <code>kick_player</code> if player is offline.
+                    No action required.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>400</code></td>
+                  <td><code>400</code></td>
+                  <td><code>"Bad Request Body"</code></td>
+                  <td>Request parameter validation failure</td>
+                  <td>
+                    Check <code>errors</code> object. Ensure
+                    <code>per_page</code> &isin;
+                    <code>[10, 20, 50, 100, 200]</code>, password &ge; 6
+                    characters.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>401</code></td>
+                  <td><code>401</code></td>
+                  <td><code>"Unauthenticated"</code></td>
+                  <td>Missing, invalid, or expired Bearer token</td>
+                  <td>
+                    Call <code>POST /api/login</code> with store credentials to
+                    acquire a fresh Bearer token.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>422</code></td>
+                  <td><code>422</code></td>
+                  <td><code>"Password error"</code></td>
+                  <td>Bad agent credentials supplied during login</td>
+                  <td>
+                    Verify login username (<code>"mystore123"</code>) and
+                    password (<code>"password123"</code>).
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>422</code></td>
+                  <td><code>422</code></td>
+                  <td><code>"Account does not exist"</code></td>
+                  <td>
+                    Target <code>user_id</code> not found or does not belong to
+                    this Store
+                  </td>
+                  <td>
+                    Call <code>POST /api/list_my_hierarchy</code> to verify the
+                    player belongs to your Store.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>422</code></td>
+                  <td><code>422</code></td>
+                  <td>
+                    <code>"Player already exists for this account name"</code>
+                  </td>
+                  <td>
+                    Username uniqueness conflict during
+                    <code>create_player</code>
+                  </td>
+                  <td>
+                    Supply a different username string (6-24 alphanumeric
+                    characters).
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>422</code></td>
+                  <td><code>422</code></td>
+                  <td><code>"Insufficient score"</code></td>
+                  <td>Operator or player balance insufficient for transfer</td>
+                  <td>
+                    Store has insufficient score to recharge player, or player
+                    has insufficient score to redeem.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>429</code></td>
+                  <td><code>429</code></td>
+                  <td><code>"Duplicate request"</code></td>
+                  <td>
+                    Concurrent call initiated on same player within 3s lock
+                  </td>
+                  <td>
+                    Space out sequential calls per player by at least 3 seconds.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>500</code></td>
+                  <td><code>500</code></td>
+                  <td><code>"Internal Server Error"</code></td>
+                  <td>Upstream database or redis lock exception</td>
+                  <td>Implement retry with exponential backoff.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- SECTION 5: CONNECTION MATRIX -->
+        <section class="doc-section" id="matrix">
+          <div class="section-header">
+            <h2>5. Store API Connection Matrix</h2>
+            <p>
+              Architectural data flow across the complete Store Operator
+              integration lifecycle, showing exact parameter propagation, player
+              discovery, balance transfers, and game session hooks.
+            </p>
+          </div>
+
+          <div class="panel scroll">
+            <svg
+              viewBox="0 0 1020 640"
+              width="100%"
+              style="
+                min-width: 820px;
+                max-width: 1040px;
+                display: block;
+                margin: 0 auto;
+              "
+              role="img"
+              aria-label="Detailed Store API Connection & Data Flow Matrix"
+            >
+              <defs>
+                <marker
+                  id="ar2"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto"
+                >
+                  <path d="M0 0L10 5L0 10z" fill="var(--text-muted)" />
+                </marker>
+                <marker
+                  id="ar-blue"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto"
+                >
+                  <path d="M0 0L10 5L0 10z" fill="var(--accent-blue)" />
+                </marker>
+                <marker
+                  id="ar-purple"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto"
+                >
+                  <path d="M0 0L10 5L0 10z" fill="var(--accent-purple)" />
+                </marker>
+                <marker
+                  id="ar-orange"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto"
+                >
+                  <path d="M0 0L10 5L0 10z" fill="var(--accent-yellow)" />
+                </marker>
+                <marker
+                  id="ar-green"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto"
+                >
+                  <path d="M0 0L10 5L0 10z" fill="var(--accent-green)" />
+                </marker>
+              </defs>
+
+              <!-- Top Node: Auth -->
+              <rect
+                x="370"
+                y="20"
+                width="280"
+                height="58"
+                rx="10"
+                fill="var(--brand2)"
+                stroke="var(--brand)"
+                stroke-width="2"
+              />
+              <text
+                x="510"
+                y="44"
+                font-size="14"
+                font-weight="700"
+                fill="var(--text-primary)"
+                text-anchor="middle"
+              >
+                POST /api/login
+              </text>
+              <text
+                x="510"
+                y="64"
+                font-size="12"
+                font-family="'JetBrains Mono', monospace"
+                fill="var(--brand)"
+                text-anchor="middle"
+              >
+                username + password in URL query
+              </text>
+
+              <!-- Arrow down to Bearer Context -->
+              <path
+                d="M 510 78 V 110"
+                fill="none"
+                stroke="var(--text-muted)"
+                stroke-width="2"
+                marker-end="url(#ar2)"
+              />
+
+              <!-- Bearer Context Bar -->
+              <rect
+                x="180"
+                y="110"
+                width="660"
+                height="42"
+                rx="8"
+                fill="var(--bg-secondary)"
+                stroke="var(--border)"
+                stroke-width="1.8"
+              />
+              <text
+                x="510"
+                y="136"
+                font-size="13"
+                font-weight="600"
+                fill="var(--text-primary)"
+                text-anchor="middle"
+              >
+                Authenticated Context:
+                <tspan
+                  fill="var(--accent-cyan)"
+                  font-family="'JetBrains Mono', monospace"
+                >
+                  Authorization: Bearer &lt;token&gt;
+                </tspan>
+              </text>
+
+              <!-- Split paths from Bearer Context -->
+              <path
+                d="M 330 152 V 185"
+                fill="none"
+                stroke="var(--text-muted)"
+                stroke-width="1.8"
+                marker-end="url(#ar2)"
+              />
+              <path
+                d="M 760 152 V 185"
+                fill="none"
+                stroke="var(--text-muted)"
+                stroke-width="1.8"
+                marker-end="url(#ar2)"
+              />
+
+              <!-- Group Left: Player Acquisition -->
+              <rect
+                x="60"
+                y="185"
+                width="230"
+                height="52"
+                rx="8"
+                fill="var(--bg-card)"
+                stroke="var(--accent-blue)"
+                stroke-width="1.8"
+              />
+              <text
+                x="175"
+                y="207"
+                font-size="12"
+                font-weight="700"
+                fill="var(--accent-blue)"
+                text-anchor="middle"
+              >
+                POST /api/list_my_hierarchy
+              </text>
+              <text
+                x="175"
+                y="224"
+                font-size="11"
+                fill="var(--text-secondary)"
+                text-anchor="middle"
+              >
+                Queries Player Roster Directory
+              </text>
+
+              <rect
+                x="310"
+                y="185"
+                width="220"
+                height="52"
+                rx="8"
+                fill="var(--bg-card)"
+                stroke="var(--accent-blue)"
+                stroke-width="1.8"
+              />
+              <text
+                x="420"
+                y="207"
+                font-size="12"
+                font-weight="700"
+                fill="var(--accent-blue)"
+                text-anchor="middle"
+              >
+                POST /api/create_player
+              </text>
+              <text
+                x="420"
+                y="224"
+                font-size="11"
+                fill="var(--text-secondary)"
+                text-anchor="middle"
+              >
+                Registers New Player Account
+              </text>
+
+              <!-- Join into user_id Badge -->
+              <path
+                d="M 175 237 V 265 H 295 V 280"
+                fill="none"
+                stroke="var(--accent-blue)"
+                stroke-width="1.8"
+              />
+              <path
+                d="M 420 237 V 265 H 295 V 280"
+                fill="none"
+                stroke="var(--accent-blue)"
+                stroke-width="1.8"
+                marker-end="url(#ar-blue)"
+              />
+
+              <!-- user_id Badge -->
+              <rect
+                x="195"
+                y="280"
+                width="200"
+                height="38"
+                rx="8"
+                fill="rgba(59, 130, 246, 0.15)"
+                stroke="var(--accent-blue)"
+                stroke-width="2"
+              />
+              <text
+                x="295"
+                y="304"
+                font-size="13"
+                font-weight="700"
+                font-family="'JetBrains Mono', monospace"
+                fill="var(--accent-blue)"
+                text-anchor="middle"
+              >
+                user_id: 1038606
+              </text>
+
+              <!-- Group Right: Game Catalog -->
+              <rect
+                x="650"
+                y="185"
+                width="230"
+                height="52"
+                rx="8"
+                fill="var(--bg-card)"
+                stroke="var(--accent-purple)"
+                stroke-width="1.8"
+              />
+              <text
+                x="765"
+                y="207"
+                font-size="12"
+                font-weight="700"
+                fill="var(--accent-purple)"
+                text-anchor="middle"
+              >
+                GET /api/game_list
+              </text>
+              <text
+                x="765"
+                y="224"
+                font-size="11"
+                fill="var(--text-secondary)"
+                text-anchor="middle"
+              >
+                Extracts KindID &amp; Port
+              </text>
+
+              <path
+                d="M 765 237 V 280"
+                fill="none"
+                stroke="var(--accent-purple)"
+                stroke-width="1.8"
+                marker-end="url(#ar-purple)"
+              />
+
+              <!-- KindID Badge -->
+              <rect
+                x="670"
+                y="280"
+                width="190"
+                height="38"
+                rx="8"
+                fill="rgba(139, 92, 246, 0.15)"
+                stroke="var(--accent-purple)"
+                stroke-width="2"
+              />
+              <text
+                x="765"
+                y="304"
+                font-size="13"
+                font-weight="700"
+                font-family="'JetBrains Mono', monospace"
+                fill="var(--accent-purple)"
+                text-anchor="middle"
+              >
+                game_id: 9041
+              </text>
+
+              <!-- user_id connects to Player Account Operations Box -->
+              <path
+                d="M 295 318 V 355"
+                fill="none"
+                stroke="var(--accent-blue)"
+                stroke-width="1.8"
+                marker-end="url(#ar-blue)"
+              />
+
+              <!-- Player Account Operations Container -->
+              <rect
+                x="50"
+                y="355"
+                width="490"
+                height="150"
+                rx="10"
+                fill="var(--bg-secondary)"
+                stroke="var(--border)"
+                stroke-width="1.8"
+              />
+              <text
+                x="70"
+                y="380"
+                font-size="12"
+                font-weight="700"
+                fill="var(--accent-blue)"
+              >
+                PLAYER OPERATIONS (Accepts user_id)
+              </text>
+
+              <g transform="translate(70, 395)">
+                <rect
+                  width="215"
+                  height="32"
+                  rx="6"
+                  fill="var(--bg-card)"
+                  stroke="var(--border)"
+                />
+                <text
+                  x="10"
+                  y="21"
+                  font-size="11.5"
+                  font-family="'JetBrains Mono', monospace"
+                  fill="var(--text-primary)"
+                >
+                  POST /api/get_player_balance
+                </text>
+              </g>
+              <g transform="translate(300, 395)">
+                <rect
+                  width="220"
+                  height="32"
+                  rx="6"
+                  fill="var(--bg-card)"
+                  stroke="var(--border)"
+                />
+                <text
+                  x="10"
+                  y="21"
+                  font-size="11.5"
+                  font-family="'JetBrains Mono', monospace"
+                  fill="var(--text-primary)"
+                >
+                  POST /api/change_score (1|2)
+                </text>
+              </g>
+              <g transform="translate(70, 445)">
+                <rect
+                  width="215"
+                  height="32"
+                  rx="6"
+                  fill="var(--bg-card)"
+                  stroke="var(--border)"
+                />
+                <text
+                  x="10"
+                  y="21"
+                  font-size="11.5"
+                  font-family="'JetBrains Mono', monospace"
+                  fill="var(--text-primary)"
+                >
+                  POST /api/reset_player_pwd
+                </text>
+              </g>
+              <g transform="translate(300, 445)">
+                <rect
+                  width="220"
+                  height="32"
+                  rx="6"
+                  fill="var(--bg-card)"
+                  stroke="var(--border)"
+                />
+                <text
+                  x="10"
+                  y="21"
+                  font-size="11.5"
+                  font-family="'JetBrains Mono', monospace"
+                  fill="var(--text-primary)"
+                >
+                  POST order/game_records
+                </text>
+              </g>
+
+              <!-- user_id + game_id + back_url converge into get_game_url -->
+              <path
+                d="M 395 299 H 580 V 355"
+                fill="none"
+                stroke="var(--accent-blue)"
+                stroke-width="1.8"
+                marker-end="url(#ar-blue)"
+              />
+              <path
+                d="M 765 318 V 355"
+                fill="none"
+                stroke="var(--accent-purple)"
+                stroke-width="1.8"
+                marker-end="url(#ar-purple)"
+              />
+
+              <!-- Game Launch Container -->
+              <rect
+                x="580"
+                y="355"
+                width="390"
+                height="80"
+                rx="10"
+                fill="var(--bg-card)"
+                stroke="var(--accent-green)"
+                stroke-width="2"
+              />
+              <text
+                x="775"
+                y="380"
+                font-size="13"
+                font-weight="700"
+                fill="var(--accent-green)"
+                text-anchor="middle"
+              >
+                POST /api/get_game_url
+              </text>
+              <text
+                x="775"
+                y="400"
+                font-size="11.5"
+                fill="var(--text-secondary)"
+                text-anchor="middle"
+              >
+                Input: user_id + game_id + back_url
+              </text>
+              <text
+                x="775"
+                y="420"
+                font-size="11.5"
+                font-weight="600"
+                font-family="'JetBrains Mono', monospace"
+                fill="var(--accent-green)"
+                text-anchor="middle"
+              >
+                Returns: Signed H5 Launch URL
+              </text>
+
+              <!-- Launch URL down to Active Session -->
+              <path
+                d="M 775 435 V 470"
+                fill="none"
+                stroke="var(--accent-green)"
+                stroke-width="2"
+                marker-end="url(#ar-green)"
+              />
+
+              <!-- Active Session -->
+              <rect
+                x="635"
+                y="470"
+                width="280"
+                height="50"
+                rx="10"
+                fill="var(--bg-secondary)"
+                stroke="var(--border)"
+                stroke-width="2"
+              />
+              <text
+                x="775"
+                y="493"
+                font-size="13"
+                font-weight="700"
+                fill="var(--text-primary)"
+                text-anchor="middle"
+              >
+                Active H5 Game Session
+              </text>
+              <text
+                x="775"
+                y="510"
+                font-size="11"
+                fill="var(--text-secondary)"
+                text-anchor="middle"
+              >
+                Player Browser / Webview
+              </text>
+
+              <!-- kick_player evicts active session -->
+              <rect
+                x="50"
+                y="525"
+                width="280"
+                height="42"
+                rx="8"
+                fill="var(--bg-card)"
+                stroke="var(--accent-red)"
+                stroke-width="1.8"
+              />
+              <text
+                x="190"
+                y="551"
+                font-size="12"
+                font-weight="700"
+                fill="var(--accent-red)"
+                text-anchor="middle"
+              >
+                POST /api/kick_player
+              </text>
+
+              <path
+                d="M 330 546 H 635"
+                fill="none"
+                stroke="var(--accent-red)"
+                stroke-dasharray="5 4"
+                stroke-width="1.8"
+                marker-end="url(#ar2)"
+              />
+              <text
+                x="470"
+                y="538"
+                font-size="11"
+                fill="var(--accent-red)"
+                font-weight="600"
+                text-anchor="middle"
+              >
+                Force Room Eviction
+              </text>
+
+              <!-- Exit Callback Webhook -->
+              <path
+                d="M 775 520 V 555"
+                fill="none"
+                stroke="var(--accent-yellow)"
+                stroke-width="2"
+                marker-end="url(#ar-orange)"
+              />
+
+              <rect
+                x="610"
+                y="555"
+                width="330"
+                height="60"
+                rx="10"
+                fill="var(--bg-card)"
+                stroke="var(--accent-yellow)"
+                stroke-width="2"
+              />
+              <text
+                x="775"
+                y="578"
+                font-size="13"
+                font-weight="700"
+                fill="var(--accent-yellow)"
+                text-anchor="middle"
+              >
+                POST back_url (Exit Webhook Callback)
+              </text>
+              <text
+                x="775"
+                y="598"
+                font-size="11.5"
+                font-family="'JetBrains Mono', monospace"
+                fill="var(--text-secondary)"
+                text-anchor="middle"
+              >
+                user_id, game_id, exit_type, exit_time
+              </text>
+            </svg>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <button id="theme" type="button">☀️ Light Mode</button>
+
+    <script>
+      function copyText(text) {
+        navigator.clipboard.writeText(text).then(() => {
+          alert("URL copied to clipboard!");
+        });
+      }
+
+      function copyCode(btn) {
+        const pre = btn.parentElement.nextElementSibling;
+        const text = pre.innerText;
+        navigator.clipboard.writeText(text).then(() => {
+          const orig = btn.innerText;
+          btn.innerText = "Copied!";
+          setTimeout(() => {
+            btn.innerText = orig;
+          }, 1800);
+        });
+      }
+
+      function filterDocs() {
+        const q = document.getElementById("searchBar").value.toLowerCase();
+        const cards = document.querySelectorAll(".endpoint-card");
+        cards.forEach((card) => {
+          const text = card.innerText.toLowerCase();
+          card.style.display = text.includes(q) ? "block" : "none";
+        });
+      }
+
+      document.getElementById("theme").onclick = function () {
+        var r = document.documentElement;
+        var isDark = r.dataset.theme ? r.dataset.theme === "dark" : true;
+        r.dataset.theme = isDark ? "light" : "dark";
+        this.textContent = isDark ? "🌙 Dark Mode" : "☀️ Light Mode";
+      };
+    </script>
+  </body>
+</html>
