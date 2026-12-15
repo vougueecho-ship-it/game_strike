@@ -192,10 +192,12 @@ function usesExternalMd5Protocol(game) {
  */
 export async function createGameAccount(game, user) {
   const cfg = game?.apiConfig || {};
-  const baseName = String(user?.username || user?.name || 'player')
-    .replace(/[^A-Za-z0-9_]/g, '')
-    .slice(0, 10);
-  const account = `gs_${baseName || 'user'}_${Math.floor(1000 + Math.random() * 8999)}`;
+  const cleanBase =
+    String(user?.username || user?.name || 'ply')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 5) || 'ply';
+  const account = `gs${cleanBase}${Math.floor(1000 + Math.random() * 8999)}`;
   const loginPwd = `Gs${Math.floor(100000 + Math.random() * 899999)}`;
 
   if (usesFastApiProtocol(game)) {

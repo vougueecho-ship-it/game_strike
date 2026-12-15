@@ -153,12 +153,26 @@ async function callJuwaEndpoint(endpointPath, params = {}, apiConfig = {}) {
 
   const res = await ipv4Fetch(queryUrl, {
     method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'User-Agent': 'GameStrike-API/1.0',
+    },
     body: form,
   });
 
-  const json = await res.json().catch(() => null);
+  if (res.status === 403) {
+    throw new Error(`${label} HTTP 403 Forbidden — whitelist VPS IP (2.25.218.82) in ${label} portal.`);
+  }
+
+  const rawText = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(rawText);
+  } catch {
+    json = null;
+  }
   if (!json) {
-    throw new Error(`${label} API returned non-JSON response (HTTP ${res.status})`);
+    throw new Error(`${label} API returned non-JSON response (HTTP ${res.status}): ${rawText.slice(0, 120)}`);
   }
 
   if (Number(json.code) !== 0) {
@@ -176,15 +190,15 @@ async function callJuwaEndpoint(endpointPath, params = {}, apiConfig = {}) {
 
 // 2.1.1 Add Player Account
 export async function juwaAddUser({ account, loginPwd }, apiConfig = {}) {
-  const cleanAccount = String(account).replace(/[^A-Za-z0-9_]/g, '').slice(0, 24);
+  const cleanAccount = String(account).replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
   const res = await callJuwaEndpoint(
     '/api/external/addUser',
     { account: cleanAccount, login_pwd: loginPwd },
     apiConfig
   );
   return {
-    accountName: res.data?.account_name || cleanAccount,
-    userId: String(res.data?.user_id || ''),
+    accountName: res.data?.account_name || res.data?.account || res.data?.username || cleanAccount,
+    userId: String(res.data?.user_id ?? res.data?.id ?? ''),
     loginPwd,
   };
 }

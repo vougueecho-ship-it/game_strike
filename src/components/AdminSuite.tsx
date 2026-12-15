@@ -477,6 +477,57 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
     }
   };
 
+  const handleTestCreateGameId = async () => {
+    if (!token || !editingGame) return;
+    setTestingGameApi(true);
+    setGameTestStatus(null);
+    try {
+      const slug = gameSlugFromDraft(editingGame);
+      const res = await apiFetch<{ ok: boolean; loginId?: string; tempPass?: string }>(
+        '/api/admin/games/test-create-id',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            slug,
+            name: editingGame.name,
+            apiConfig: editingGame.apiConfig,
+          }),
+        },
+        token
+      );
+      setGameTestStatus({
+        ok: true,
+        text: `✅ Auto Create ID Works! Test Login: ${res.loginId || 'created'} (Pass: ${res.tempPass || '—'})`,
+      });
+    } catch (err: any) {
+      setGameTestStatus({
+        ok: false,
+        text: `⚠️ Auto Create Failed: ${err.message || 'Check vendor create-player permissions'}`,
+      });
+    } finally {
+      setTestingGameApi(false);
+    }
+  };
+
+  const handleAutoCreateTicketId = async (ticketId: string) => {
+    if (!token) return;
+    try {
+      const res = await apiFetch<{ ok: boolean; ticket?: any; account?: { loginId?: string } }>(
+        `/api/admin/tickets/${ticketId}/auto-create-game-id`,
+        { method: 'POST' },
+        token
+      );
+      if (res?.ticket) {
+        setTickets((prev) => prev.map((t) => (t.ticketId === ticketId ? res.ticket : t)));
+      }
+      setSaveBanner(`✅ Created ${res?.ticket?.game || 'Game'} ID (${res?.account?.loginId || ''}) & sent to player!`);
+      setTimeout(() => setSaveBanner(''), 5000);
+    } catch (err: any) {
+      setSaveBanner(`⚠️ Auto Create Failed (${ticketId}): ${err.message || 'API error'}`);
+      setTimeout(() => setSaveBanner(''), 6000);
+    }
+  };
+
   const handleDeleteGame = async (g: any) => {
     if (!token || !g?.slug) return;
     if (!window.confirm(`Delete "${g.name}" from the lobby & admin panel?`)) return;
@@ -1680,37 +1731,44 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                       </div>
                     )}
                     {t.type === 'game-id' && t.status === 'Processing' && (
-                      <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                        <input
-                          className="field-input mono"
-                          style={{ width: 170, padding: '7px 10px', fontSize: '0.8rem' }}
-                          placeholder="Game Username"
-                          value={credDrafts[t.ticketId]?.user || ''}
-                          onChange={(e) =>
-                            setCredDrafts((prev) => ({
-                              ...prev,
-                              [t.ticketId]: {
-                                user: e.target.value,
-                                pass: prev[t.ticketId]?.pass || '',
-                              },
-                            }))
-                          }
-                        />
-                        <input
-                          className="field-input mono"
-                          style={{ width: 150, padding: '7px 10px', fontSize: '0.8rem' }}
-                          placeholder="Game Password"
-                          value={credDrafts[t.ticketId]?.pass || ''}
-                          onChange={(e) =>
-                            setCredDrafts((prev) => ({
-                              ...prev,
-                              [t.ticketId]: {
-                                user: prev[t.ticketId]?.user || '',
-                                pass: e.target.value,
-                              },
-                            }))
-                          }
-                        />
+                      <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+                        {(t.adminNote || t.subtitle) && (
+                          <div style={{ fontSize: '0.75rem', color: '#f87171', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.28)', borderRadius: 8, padding: '6px 10px' }}>
+                            API Reason: {t.adminNote || t.subtitle}
+                          </div>
+                        )}
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <input
+                            className="field-input mono"
+                            style={{ width: 170, padding: '7px 10px', fontSize: '0.8rem' }}
+                            placeholder="Game Username"
+                            value={credDrafts[t.ticketId]?.user || ''}
+                            onChange={(e) =>
+                              setCredDrafts((prev) => ({
+                                ...prev,
+                                [t.ticketId]: {
+                                  user: e.target.value,
+                                  pass: prev[t.ticketId]?.pass || '',
+                                },
+                              }))
+                            }
+                          />
+                          <input
+                            className="field-input mono"
+                            style={{ width: 150, padding: '7px 10px', fontSize: '0.8rem' }}
+                            placeholder="Game Password"
+                            value={credDrafts[t.ticketId]?.pass || ''}
+                            onChange={(e) =>
+                              setCredDrafts((prev) => ({
+                                ...prev,
+                                [t.ticketId]: {
+                                  user: prev[t.ticketId]?.user || '',
+                                  pass: e.target.value,
+                                },
+                              }))
+                            }
+                          />
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1756,6 +1814,17 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     </button>
                     {t.status === 'Processing' && (
                       <>
+                        {t.type === 'game-id' && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ padding: '8px 12px', fontSize: '0.8rem', color: '#38bdf8', borderColor: 'rgba(56,189,248,0.4)' }}
+                            onClick={() => handleAutoCreateTicketId(t.ticketId)}
+                          >
+                            <RefreshCw size={14} />
+                            Auto Create (API)
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn-primary"
@@ -2341,15 +2410,25 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
 
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {activeMeta.authMode !== 'manual' && Boolean(editingGame.apiConfig?.isConnected) && (
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      disabled={testingGameApi}
-                      onClick={handleTestGameConnection}
-                    >
-                      <RefreshCw size={14} />
-                      <span>{testingGameApi ? 'Testing...' : 'Test API'}</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={testingGameApi}
+                        onClick={handleTestGameConnection}
+                      >
+                        <RefreshCw size={14} />
+                        <span>{testingGameApi ? 'Testing...' : 'Test Balance'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={testingGameApi}
+                        onClick={handleTestCreateGameId}
+                      >
+                        <span>{testingGameApi ? 'Testing...' : 'Test Create ID'}</span>
+                      </button>
+                    </>
                   )}
                   <button type="submit" className="btn-primary" style={{ flex: 1 }}>
                     {activeMeta.authMode === 'manual' ? 'Save Manual Game' : 'Save & Connect API'}

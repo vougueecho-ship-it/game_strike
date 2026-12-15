@@ -145,14 +145,31 @@ export async function agentJwtLogin(apiConfig = {}, forceRefresh = false) {
   }
 }
 
-async function callAgentJwt(method, pathAndQuery, formFields = null, apiConfig = {}, retry = 0) {
+async function callAgentJwt(
+  method,
+  pathAndQuery,
+  formFields = null,
+  apiConfig = {},
+  retry = 0,
+  includeQueryParams = false
+) {
   const session = await agentJwtLogin(apiConfig, retry > 0);
-  const url = `${session.baseUrl}${pathAndQuery.startsWith('/') ? pathAndQuery : `/${pathAndQuery}`}`;
+  const basePath = `${session.baseUrl}${pathAndQuery.startsWith('/') ? pathAndQuery : `/${pathAndQuery}`}`;
+  let url = basePath;
+  if (includeQueryParams && formFields && method !== 'GET') {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(formFields)) {
+      if (v !== undefined && v !== null) qs.set(k, String(v));
+    }
+    url += (url.includes('?') ? '&' : '?') + qs.toString();
+  }
 
   const options = {
     method,
     headers: {
       Authorization: `Bearer ${session.token}`,
+      Accept: 'application/json',
+      'User-Agent': 'GameStrike-API/1.0',
     },
   };
 
@@ -172,19 +189,41 @@ async function callAgentJwt(method, pathAndQuery, formFields = null, apiConfig =
 
   try {
     const res = await ipv4Fetch(url, options);
-    const json = await res.json().catch(() => null);
+    const rawText = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      json = null;
+    }
 
     if ((res.status === 401 || Number(json?.status_code) === 401) && retry === 0) {
-      return callAgentJwt(method, pathAndQuery, formFields, apiConfig, 1);
+      return callAgentJwt(method, pathAndQuery, formFields, apiConfig, 1, includeQueryParams);
     }
 
     if (!json) {
-      throw new Error(`${session.label} returned non-JSON (HTTP ${res.status})`);
+      throw new Error(
+        `${session.label} returned non-JSON (HTTP ${res.status}): ${rawText.slice(0, 120)}`
+      );
     }
 
     const code = Number(json.status_code ?? (res.ok ? 200 : res.status));
     if (code !== 200 || Number(json.code) === 1) {
-      throw new Error(json.message || `${session.label} API error (status ${code})`);
+      const detail =
+        json.message ||
+        json.msg ||
+        (json.errors ? Object.values(json.errors).flat().join(', ') : '') ||
+        `${session.label} API error (status ${code})`;
+      // Noble / select backends document query params alongside form-data on POST
+      if (
+        !includeQueryParams &&
+        formFields &&
+        method !== 'GET' &&
+        (res.status === 400 || res.status === 422 || code === 400 || code === 422)
+      ) {
+        return callAgentJwt(method, pathAndQuery, formFields, apiConfig, retry, true);
+      }
+      throw new Error(detail);
     }
     return json;
   } catch (err) {
@@ -198,11 +237,13 @@ async function callAgentJwt(method, pathAndQuery, formFields = null, apiConfig =
 }
 
 export function sanitizeAgentJwtAccount(rawAccount) {
-  let clean = String(rawAccount || '').replace(/[^a-zA-Z0-9_]/g, '');
+  let clean = String(rawAccount || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
   if (clean.length < 5) {
-    clean = `gs_${clean}`.padEnd(6, '0');
+    clean = `gs${clean}`.padEnd(6, '0');
   }
-  return clean.slice(0, 24);
+  return clean.slice(0, 16);
 }
 
 export async function agentJwtFindPlayerByAccount(accountName, apiConfig = {}) {
@@ -245,13 +286,17 @@ export async function agentJwtResolvePlayerId(userIdOrAccount, apiConfig = {}) {
 export async function agentJwtAddUser({ account, nickname = '-', loginPwd }, apiConfig = {}) {
   const cleanAccount = sanitizeAgentJwtAccount(account);
   const pwd = String(loginPwd || '123456');
+  const safeNick =
+    String(nickname || '-')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 16) || '-';
 
   const res = await callAgentJwt(
     'POST',
     '/api/player/insertPlayer',
     {
       username: cleanAccount,
-      nickname: String(nickname || '-').slice(0, 24) || '-',
+      nickname: safeNick,
       password: pwd,
       money: '0',
     },
@@ -259,7 +304,7 @@ export async function agentJwtAddUser({ account, nickname = '-', loginPwd }, api
   );
 
   let playerId = res.data?.id ? String(res.data.id) : '';
-  const createdAccount = String(res.data?.account || cleanAccount);
+  const createdAccount = String(res.data?.account || res.data?.username || cleanAccount);
 
   if (!playerId) {
     try {

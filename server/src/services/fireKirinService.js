@@ -76,6 +76,7 @@ async function sendFireKirinRaw(baseUrl, action, params = {}) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
         'User-Agent': 'GameStrike-FK-Client/1.0',
       },
       body: formParams.toString(),

@@ -1100,15 +1100,18 @@ export const db = {
     return localState.games;
   },
   async findGameByNameOrSlug(nameOrSlug) {
-    const q = (nameOrSlug || '').toLowerCase();
+    const raw = String(nameOrSlug || '').trim();
+    if (!raw) return null;
+    const q = raw.toLowerCase();
+    const escaped = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (useMongo) {
       return Game.findOne({
-        $or: [{ slug: q }, { name: new RegExp(`^${nameOrSlug}$`, 'i') }],
+        $or: [{ slug: q }, { name: new RegExp(`^${escaped}$`, 'i') }],
       }).lean();
     }
     return (
       localState.games.find(
-        (g) => g.slug.toLowerCase() === q || g.name.toLowerCase() === q
+        (g) => g.slug.toLowerCase() === q || g.name.toLowerCase().trim() === q
       ) || null
     );
   },

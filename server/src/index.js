@@ -2048,6 +2048,64 @@ app.post('/api/tickets/game-id', requireAuth, async (req, res) => {
 
     if (existing) {
       const hasCreds = Boolean(existing.gameUser);
+      const isApiGame =
+        Boolean(gameDoc.apiConfig?.isConnected) &&
+        String(gameDoc.apiConfig?.provider || '').toLowerCase() !== 'manual';
+
+      // Retry auto-creation if a previous attempt was left Processing without credentials
+      if (!hasCreds && existing.status === 'Processing' && isApiGame) {
+        let account = null;
+        let apiError = '';
+        try {
+          account = await createGameAccount(gameDoc, user);
+        } catch (err) {
+          apiError = err.message || 'Game API auto-create failed';
+          console.warn(`[GameID Retry] ${gameDoc.name} failed for ${user?.name || req.auth.id}: ${apiError}`);
+        }
+
+        if (account?.loginId) {
+          const updated = await db.updateTicketStatus(existing.ticketId, 'Completed', '', {
+            title: `${gameDoc.name} Account Ready`,
+            subtitle: `Login: ${account.loginId}`,
+            gameUser: account.loginId,
+            gamePassword: account.tempPass || '',
+            externalRef: account.externalRef || existing.ticketId,
+          });
+          const readyMsg = await db.createMessage({
+            userId: String(req.auth.id),
+            threadId: 'concierge',
+            sender: 'agent',
+            agentName: 'GameStrike Accounts Desk',
+            text: `Your ${gameDoc.name} account is active! Save your credentials below:`,
+            card: 'ticket-receipt',
+            cardData: {
+              ticketId: existing.ticketId,
+              ticketType: 'game-id',
+              game: gameDoc.name,
+              loginId: account.loginId,
+              tempPass: account.tempPass,
+            },
+            quickReplies: [
+              { label: `⚡ Auto Deposit for ${gameDoc.name}`, action: 'deposit' },
+            ],
+          });
+          io.to(`user:${req.auth.id}`).emit('ticket:updated', updated);
+          io.to(`user:${req.auth.id}`).emit('chat:message', readyMsg);
+          io.to('admins').emit('ticket:updated', updated);
+          return res.json({ retried: true, ticket: updated, message: readyMsg, account });
+        }
+
+        if (apiError) {
+          const updatedPending = await db.updateTicketStatus(
+            existing.ticketId,
+            'Processing',
+            apiError,
+            { subtitle: `Pending Admin / API (${apiError})` }
+          );
+          io.to('admins').emit('ticket:updated', updatedPending);
+        }
+      }
+
       const existingMsg = await db.createMessage({
         userId: String(req.auth.id),
         threadId: 'concierge',
@@ -2100,6 +2158,7 @@ app.post('/api/tickets/game-id', requireAuth, async (req, res) => {
       subtitle: isAutoReady
         ? `Login: ${account.loginId}`
         : `Pending Admin / API (${apiError})`,
+      adminNote: isAutoReady ? '' : apiError,
       game: gameDoc.name,
       gameUser: account?.loginId || '',
       gamePassword: account?.tempPass || '',
@@ -2589,6 +2648,64 @@ app.delete('/api/admin/games/:slug', requireAdmin, async (req, res) => {
 // =========================================================
 // LIVE GAME API OPERATIONS (Juwa, Game Vault, Vegas Sweep, Fire Kirin & Agent-JWT APIs)
 // =========================================================
+app.post('/api/admin/tickets/:ticketId/auto-create-game-id', requireAdmin, async (req, res) => {
+  try {
+    const ticket = await db.findTicketById(req.params.ticketId);
+    if (!ticket) return res.status(404).json({ error: 'Ticket not found' });
+    if (ticket.type !== 'game-id') {
+      return res.status(400).json({ error: 'Ticket is not a Game ID request.' });
+    }
+    const gameDoc = await db.findGameByNameOrSlug(ticket.game);
+    if (!gameDoc) {
+      return res.status(404).json({ error: `Game "${ticket.game}" not found.` });
+    }
+    const player = await db.findUserById(ticket.userId);
+    const account = await createGameAccount(gameDoc, player || { name: ticket.playerName || 'player' });
+
+    const updated = await db.updateTicketStatus(ticket.ticketId, 'Completed', '', {
+      title: `${gameDoc.name} Account Ready`,
+      subtitle: `Login: ${account.loginId}`,
+      gameUser: account.loginId,
+      gamePassword: account.tempPass || '',
+      externalRef: account.externalRef || ticket.ticketId,
+    });
+
+    const statusMsg = await db.createMessage({
+      userId: String(ticket.userId),
+      threadId: 'concierge',
+      sender: 'agent',
+      agentName: 'GameStrike Accounts Desk',
+      text: `Your ${gameDoc.name} credentials are ready! Tap copy below — they are also saved permanently in your **My Game IDs** panel.`,
+      card: 'ticket-receipt',
+      cardData: {
+        ticketId: ticket.ticketId,
+        ticketType: 'game-id',
+        game: gameDoc.name,
+        loginId: account.loginId,
+        tempPass: account.tempPass || '—',
+      },
+      quickReplies: [{ label: `⚡ Auto Deposit for ${gameDoc.name}`, action: 'deposit' }],
+    });
+
+    io.to(`user:${ticket.userId}`).emit('ticket:updated', updated);
+    io.to(`user:${ticket.userId}`).emit('chat:message', statusMsg);
+    io.to('admins').emit('ticket:updated', updated);
+
+    if (player) {
+      await sendPushToUser(player, {
+        title: `🎮 ${gameDoc.name} ID Ready`,
+        body: `Your ${gameDoc.name} login (${account.loginId}) is active!`,
+        url: '/#/chat',
+        tag: ticket.ticketId,
+      });
+    }
+
+    res.json({ ok: true, ticket: updated, account, message: statusMsg });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 app.post('/api/admin/games/test-connection', requireAdmin, async (req, res) => {
   try {
     const slug = String(req.body?.slug || '').trim().toLowerCase();
@@ -2599,6 +2716,24 @@ app.post('/api/admin/games/test-connection', requireAdmin, async (req, res) => {
     }
     const data = await getGameAgentBalance({ slug, name, apiConfig });
     res.json({ ok: true, game: name || slug, ...data });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/games/test-create-id', requireAdmin, async (req, res) => {
+  try {
+    const slug = String(req.body?.slug || '').trim().toLowerCase();
+    const name = String(req.body?.name || '').trim();
+    let apiConfig = { ...(req.body?.apiConfig || {}) };
+    if (slug) {
+      apiConfig = await preserveMaskedGameApiSecrets(slug, apiConfig);
+    }
+    const account = await createGameAccount(
+      { slug, name, apiConfig },
+      { name: 'gstest', username: 'gstest' }
+    );
+    res.json({ ok: true, game: name || slug, ...account });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }

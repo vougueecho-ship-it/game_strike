@@ -707,33 +707,25 @@ export const App: React.FC = () => {
   };
 
   const handleSubmitGameId = async (game: string) => {
-    // Client-side guard: never send duplicate game-id request if player already has one
-    const existingLocal = tickets.find(
+    // Client-side guard: only short-circuit when saved credentials already exist
+    const existingWithCreds = tickets.find(
       (t) =>
         t.type === 'game-id' &&
         String(t.game || '').toLowerCase() === String(game || '').toLowerCase() &&
-        t.status !== 'Rejected'
+        t.status !== 'Rejected' &&
+        Boolean(t.gameUser)
     );
-    if (existingLocal) {
+    if (existingWithCreds) {
       pushAgentReply(activeThread, {
-        text: existingLocal.gameUser
-          ? `You already have an active **${game}** account! Here are your saved credentials:`
-          : `Your **${game}** ID request (${existingLocal.id}) is already pending with Admin.`,
+        text: `You already have an active **${game}** account! Here are your saved credentials:`,
         card: 'ticket-receipt',
-        cardData: existingLocal.gameUser
-          ? {
-              ticketId: existingLocal.id,
-              ticketType: 'game-id',
-              game: existingLocal.game,
-              loginId: existingLocal.gameUser,
-              tempPass: existingLocal.gamePassword || '—',
-            }
-          : {
-              ticketId: existingLocal.id,
-              ticketType: 'game-id',
-              game: existingLocal.game,
-              handle: 'Already Pending with Admin',
-            },
+        cardData: {
+          ticketId: existingWithCreds.id,
+          ticketType: 'game-id',
+          game: existingWithCreds.game,
+          loginId: existingWithCreds.gameUser,
+          tempPass: existingWithCreds.gamePassword || '—',
+        },
       });
       return;
     }
@@ -743,7 +735,23 @@ export const App: React.FC = () => {
       return;
     }
     try {
-      await apiFetch('/api/tickets/game-id', { method: 'POST', body: JSON.stringify({ game }) }, token);
+      const res = await apiFetch<{ ticket?: any; message?: any }>(
+        '/api/tickets/game-id',
+        { method: 'POST', body: JSON.stringify({ game }) },
+        token
+      );
+      if (res?.ticket) {
+        const mappedT = mapServerTicket(res.ticket);
+        setTickets((prev) =>
+          prev.some((t) => t.id === mappedT.id)
+            ? prev.map((t) => (t.id === mappedT.id ? mappedT : t))
+            : [mappedT, ...prev]
+        );
+      }
+      if (res?.message) {
+        const mappedM = mapServerMsg(res.message);
+        setMessages((prev) => (prev.some((m) => m.id === mappedM.id) ? prev : [...prev, mappedM]));
+      }
     } catch (err: any) {
       pushAgentReply(activeThread, {
         text: `⚠️ Could not generate ${game} ID: ${err.message || 'Please try again.'}`,

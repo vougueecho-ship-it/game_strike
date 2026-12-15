@@ -782,8 +782,22 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="ticket-mini" style={{ padding: 11, fontSize: '0.8rem', color: '#ffd166' }}>
-                  ⏳ Your {game} ID request ({existingCred.id}) is already pending with our Admin Desk. Duplicate requests are disabled.
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <div className="ticket-mini" style={{ padding: 11, fontSize: '0.8rem', color: '#ffd166' }}>
+                    ⏳ Your {game} ID request ({existingCred.id}) is currently pending. Tap retry below to auto-provision via Game API:
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ width: '100%', padding: '10px 14px', fontSize: '0.84rem' }}
+                    disabled={submitted}
+                    onClick={() => {
+                      setSubmitted(true);
+                      onSubmitGameId(game);
+                    }}
+                  >
+                    {submitted ? 'Retrying Instant Create...' : `⚡ Retry ${game} Auto Create`}
+                  </button>
                 </div>
               )
             ) : (
