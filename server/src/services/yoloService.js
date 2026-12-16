@@ -244,22 +244,75 @@ export async function yoloResolveUserId(userIdOrAccount, apiConfig = {}) {
 
 export async function yoloAddUser({ account, loginPwd }, apiConfig = {}) {
   const cleanAccount = sanitizeYoloAccount(account);
-  const pwd = String(loginPwd || '123456').slice(0, 24);
+  const rawPwd = String(loginPwd || 'pass8896')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 24);
+  const pwd = rawPwd.length >= 6 ? rawPwd : `${rawPwd}123456`.slice(0, 8);
 
-  const res = await callYoloEndpoint(
-    'POST',
-    '/create_player',
-    {
-      account: cleanAccount,
-      password: pwd.length >= 6 ? pwd : `${pwd}123456`.slice(0, 8),
-      recharge_amount: 0,
+  // Try without optional recharge_amount first (passing recharge_amount: 0 can trigger HTTP 500 on some stores),
+  // then fall back to explicit recharge_amount: 0 and query/form-encoded retry if upstream returns Server Error.
+  const attempts = [
+    () =>
+      callYoloEndpoint(
+        'POST',
+        '/create_player',
+        { account: cleanAccount, password: pwd },
+        apiConfig,
+        { retryAuth: 1 }
+      ),
+    () =>
+      callYoloEndpoint(
+        'POST',
+        '/create_player',
+        { account: cleanAccount, password: pwd, recharge_amount: 0 },
+        apiConfig,
+        { retryAuth: 1 }
+      ),
+    async () => {
+      const session = await yoloLogin(apiConfig, true);
+      const qs = new URLSearchParams({
+        account: cleanAccount,
+        password: pwd,
+        recharge_amount: '0',
+      }).toString();
+      const res = await ipv4Fetch(`${session.baseUrl}/create_player?${qs}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          Accept: 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': 'GameStrike-YOLO-Client/1.0',
+        },
+        body: qs,
+      });
+      const json = await res.json().catch(() => null);
+      if (!json || res.status >= 400 || (json.code !== undefined && Number(json.code) !== 200)) {
+        const msg = json?.message || json?.msg || `HTTP ${res.status}`;
+        throw new Error(`YOLO /create_player failed (HTTP ${res.status}): ${msg}`);
+      }
+      return json;
     },
-    apiConfig
-  );
+  ];
+
+  let res = null;
+  let lastErr = null;
+  for (let i = 0; i < attempts.length; i += 1) {
+    try {
+      res = await attempts[i]();
+      break;
+    } catch (err) {
+      lastErr = err;
+      const m = String(err?.message || '').toLowerCase();
+      if (!m.includes('server error') && !m.includes('500')) {
+        throw err;
+      }
+    }
+  }
+  if (!res) throw lastErr || new Error('YOLO 777 create_player failed');
 
   return {
     accountName: String(res.userinfo?.account || cleanAccount),
-    userId: String(res.userinfo?.UserID || ''),
+    userId: String(res.userinfo?.UserID || res.userinfo?.user_id || ''),
     loginPwd: String(res.userinfo?.password || pwd),
   };
 }

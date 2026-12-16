@@ -111,8 +111,10 @@ export async function agentJwtLogin(apiConfig = {}, forceRefresh = false) {
     }
 
     const expiresSec = Number(json.data.expires_time || 0);
-    const expiresAtMs =
-      expiresSec > 1e9 ? expiresSec * 1000 : Date.now() + 25 * 60 * 1000;
+    const expiresMsRaw =
+      expiresSec > 1e12 ? expiresSec : expiresSec > 1e9 ? expiresSec * 1000 : Date.now() + 5 * 60 * 1000;
+    // Cap local cache TTL to 4 minutes in case single-session web logins invalidate older tokens
+    const expiresAtMs = Math.min(expiresMsRaw, Date.now() + 4 * 60 * 1000);
 
     const session = {
       token: String(json.data.token),
@@ -151,17 +153,27 @@ async function callAgentJwt(
   formFields = null,
   apiConfig = {},
   retry = 0,
-  includeQueryParams = false
+  includeQueryParams = false,
+  includeTokenQuery = false
 ) {
   const session = await agentJwtLogin(apiConfig, retry > 0);
+  const { baseUrl, username, password } = resolveAgentJwtConfig(apiConfig);
+  const cacheKey = `${baseUrl}::${username}::${password}`;
+
   const basePath = `${session.baseUrl}${pathAndQuery.startsWith('/') ? pathAndQuery : `/${pathAndQuery}`}`;
   let url = basePath;
+  const extraQs = new URLSearchParams();
+  if (includeTokenQuery) {
+    extraQs.set('token', session.token);
+  }
   if (includeQueryParams && formFields && method !== 'GET') {
-    const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(formFields)) {
-      if (v !== undefined && v !== null) qs.set(k, String(v));
+      if (v !== undefined && v !== null) extraQs.set(k, String(v));
     }
-    url += (url.includes('?') ? '&' : '?') + qs.toString();
+  }
+  const extraStr = extraQs.toString();
+  if (extraStr) {
+    url += (url.includes('?') ? '&' : '?') + extraStr;
   }
 
   const options = {
@@ -197,8 +209,26 @@ async function callAgentJwt(
       json = null;
     }
 
-    if ((res.status === 401 || Number(json?.status_code) === 401) && retry === 0) {
-      return callAgentJwt(method, pathAndQuery, formFields, apiConfig, 1, includeQueryParams);
+    const msgText = String(json?.message || json?.msg || '');
+    const isAuthError =
+      res.status === 401 ||
+      res.status === 403 ||
+      Number(json?.status_code) === 401 ||
+      Number(json?.status_code) === 403 ||
+      /please login|login again|unauthenticated|token|expired|not logged/i.test(msgText);
+
+    // Retry once with fresh login; if still rejected with auth error, also append ?token= for Apache/proxy header-strip servers
+    if (isAuthError && retry < 2) {
+      tokenCache.delete(cacheKey);
+      return callAgentJwt(
+        method,
+        pathAndQuery,
+        formFields,
+        apiConfig,
+        retry + 1,
+        includeQueryParams,
+        retry >= 1 ? true : includeTokenQuery
+      );
     }
 
     if (!json) {
@@ -221,7 +251,15 @@ async function callAgentJwt(
         method !== 'GET' &&
         (res.status === 400 || res.status === 422 || code === 400 || code === 422)
       ) {
-        return callAgentJwt(method, pathAndQuery, formFields, apiConfig, retry, true);
+        return callAgentJwt(
+          method,
+          pathAndQuery,
+          formFields,
+          apiConfig,
+          retry,
+          true,
+          includeTokenQuery
+        );
       }
       throw new Error(detail);
     }
