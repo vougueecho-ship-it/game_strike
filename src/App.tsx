@@ -661,7 +661,7 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleSyncCashTap = async (ticketId: string) => {
+  const handleSyncCashTap = async (ticketId: string, silent = false) => {
     if (!token) return;
     try {
       const res = await apiFetch<{ ticket: any; session: any }>(
@@ -669,17 +669,72 @@ export const App: React.FC = () => {
         {},
         token
       );
-      if (res.session?.status && res.session.status !== 'completed') {
+      if (res.ticket) {
+        const mapped = mapServerTicket(res.ticket);
+        setTickets((prev) =>
+          prev.some((t) => t.id === mapped.id)
+            ? prev.map((t) => (t.id === mapped.id ? mapped : t))
+            : [mapped, ...prev]
+        );
+      }
+      if (!silent && res.session?.status && res.session.status !== 'completed') {
         pushAgentReply(activeThread, {
           text: `TapTapUp payment status is **${res.session?.status || 'pending'}**. Complete checkout on the TapTapUp page — it will auto-confirm via webhook or tap Sync.`,
         });
       }
     } catch (err: any) {
-      pushAgentReply(activeThread, {
-        text: `Could not sync TapTapUp status: ${err.message}`,
-      });
+      if (!silent) {
+        pushAgentReply(activeThread, {
+          text: `Could not sync TapTapUp status: ${err.message}`,
+        });
+      }
     }
   };
+
+  // Auto-sync TapTapUp checkout return URL (#/chat?deposit=success&ticket=DEP-XXXX)
+  useEffect(() => {
+    if (!token) return;
+    const rawHash = window.location.hash || '';
+    const qIdx = rawHash.indexOf('?');
+    if (qIdx < 0) return;
+    const params = new URLSearchParams(rawHash.slice(qIdx + 1));
+    const ticketId = params.get('ticket');
+    const depFlag = params.get('deposit');
+    if (depFlag && ticketId) {
+      handleSyncCashTap(ticketId, true);
+      const cleanHash = rawHash.slice(0, qIdx);
+      window.history.replaceState({}, '', `${window.location.pathname}${cleanHash}`);
+    }
+  }, [token, route]);
+
+  // Auto-poll pending TapTapUp deposits on tab focus and every 6s until Completed/Rejected
+  useEffect(() => {
+    if (!token) return;
+    const pendingTap = tickets.filter(
+      (t) =>
+        t.type === 'deposit' &&
+        t.status === 'Processing' &&
+        String(t.method || '').toLowerCase().includes('taptapup')
+    );
+    if (pendingTap.length === 0) return;
+
+    const runSync = () => {
+      pendingTap.forEach((t) => {
+        handleSyncCashTap(t.id, true);
+      });
+    };
+    const timer = setInterval(runSync, 6000);
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') runSync();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [token, tickets]);
 
   const handleSubmitWithdraw = async (data: {
     game: string;
