@@ -123,11 +123,13 @@ export async function agentJwtLogin(apiConfig = {}, forceRefresh = false) {
     // Cap local cache TTL to 4 minutes in case single-session web logins invalidate older tokens
     const expiresAtMs = Math.min(expiresMsRaw, Date.now() + 4 * 60 * 1000);
 
+    const rawTok = String(json.data.token || '').replace(/^Bearer\s+/i, '').trim();
     const session = {
-      token: String(json.data.token),
+      token: rawTok,
       cookie: cookieStr,
       money: String(json.data.money ?? '0'),
       userName: String(json.data.userName || username),
+      loginKeys: Object.keys(json.data || {}),
       expiresAtMs,
     };
     tokenCache.set(cacheKey, session);
@@ -164,14 +166,15 @@ async function callAgentJwt(
   includeQueryParams = false,
   includeTokenQuery = false
 ) {
-  const session = await agentJwtLogin(apiConfig, retry > 0);
+  const forceFreshLogin = retry === 1 || retry === 2;
+  const session = await agentJwtLogin(apiConfig, forceFreshLogin);
   const { baseUrl, username, password } = resolveAgentJwtConfig(apiConfig);
   const cacheKey = `${baseUrl}::${username}::${password}`;
 
   const basePath = `${session.baseUrl}${pathAndQuery.startsWith('/') ? pathAndQuery : `/${pathAndQuery}`}`;
   let url = basePath;
   const extraQs = new URLSearchParams();
-  if (includeTokenQuery) {
+  if (includeTokenQuery || retry >= 2) {
     extraQs.set('token', session.token);
   }
   if (includeQueryParams && formFields && method !== 'GET') {
@@ -184,27 +187,40 @@ async function callAgentJwt(
     url += (url.includes('?') ? '&' : '?') + extraStr;
   }
 
+  const useRawAuthHeader = retry >= 3;
+  const useUrlEncodedBody = retry >= 3;
   const options = {
     method,
     headers: {
-      Authorization: `Bearer ${session.token}`,
+      Authorization: useRawAuthHeader ? session.token : `Bearer ${session.token}`,
+      'X-Token': session.token,
       Accept: 'application/json',
-      'User-Agent': 'GameStrike-API/1.0',
+      'User-Agent': retry >= 2 ? 'PostmanRuntime/7.43.0' : 'GameStrike-API/1.0',
       ...(session.cookie ? { Cookie: session.cookie } : {}),
     },
   };
 
   if (formFields && method !== 'GET') {
-    const form = new FormData();
-    for (const [k, v] of Object.entries(formFields)) {
-      if (v !== undefined && v !== null) {
-        form.append(k, String(v));
+    if (useUrlEncodedBody) {
+      const qsBody = new URLSearchParams();
+      for (const [k, v] of Object.entries(formFields)) {
+        if (v !== undefined && v !== null) qsBody.set(k, String(v));
       }
+      qsBody.set('token', session.token);
+      options.headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      options.body = qsBody.toString();
+    } else {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(formFields)) {
+        if (v !== undefined && v !== null) {
+          form.append(k, String(v));
+        }
+      }
+      if (includeTokenQuery || retry >= 2) {
+        form.append('token', session.token);
+      }
+      options.body = form;
     }
-    if (includeTokenQuery) {
-      form.append('token', session.token);
-    }
-    options.body = form;
   }
 
   const controller = new AbortController();
@@ -227,15 +243,16 @@ async function callAgentJwt(
       res.status === 403 ||
       Number(json?.status_code) === 401 ||
       Number(json?.status_code) === 403 ||
+      Number(json?.status_code) === 410 ||
       /please login|login again|unauthenticated|token|expired|not logged/i.test(msgText);
 
-    // Retry on auth errors: 1) fresh login, 2) fresh login with canonical case userName + ?token= & body token
-    if (isAuthError && retry < 2) {
-      tokenCache.delete(cacheKey);
+    // Retry ladder on auth rejection: 1) fresh login, 2) canonical username + ?token/body token + Postman UA, 3) raw token + urlencoded
+    if (isAuthError && retry < 3) {
+      if (retry < 2) tokenCache.delete(cacheKey);
       const nextCfg =
-        retry >= 1 && session.userName && session.userName !== username
+        retry === 1 && session.userName && session.userName !== username
           ? { ...apiConfig, agentId: session.userName, username: session.userName }
-          : retry >= 1 && username !== username.toLowerCase()
+          : retry === 1 && username !== username.toLowerCase()
             ? { ...apiConfig, agentId: username.toLowerCase(), username: username.toLowerCase() }
             : apiConfig;
       return callAgentJwt(
@@ -264,6 +281,7 @@ async function callAgentJwt(
         `${session.label} API error (status ${code})`;
       // Noble / select backends document query params alongside form-data on POST
       if (
+        !isAuthError &&
         !includeQueryParams &&
         formFields &&
         method !== 'GET' &&
@@ -279,11 +297,32 @@ async function callAgentJwt(
           includeTokenQuery
         );
       }
-      throw new Error(
-        isAuthError
-          ? `${detail} (HTTP ${res.status}, code=${json?.status_code ?? json?.code}, user=${session.userName})`
-          : detail
-      );
+
+      if (isAuthError) {
+        let playerListProbe = 'skipped';
+        if (!pathAndQuery.includes('playerList')) {
+          try {
+            const pRes = await ipv4Fetch(`${session.baseUrl}/api/player/playerList?limit=1&page=1`, {
+              method: 'GET',
+              headers: {
+                Authorization: `Bearer ${session.token}`,
+                Accept: 'application/json',
+                'User-Agent': 'PostmanRuntime/7.43.0',
+                ...(session.cookie ? { Cookie: session.cookie } : {}),
+              },
+            });
+            const pJson = await pRes.json().catch(() => null);
+            playerListProbe = `HTTP${pRes.status}/code=${pJson?.status_code ?? pJson?.code ?? '?'}`;
+          } catch (probeErr) {
+            playerListProbe = probeErr?.message || 'err';
+          }
+        }
+        const tokType = session.token.startsWith('eyJ') ? `jwt(${session.token.length})` : `len(${session.token.length})`;
+        throw new Error(
+          `${detail} (HTTP ${res.status}, code=${json?.status_code ?? json?.code}, user=${session.userName}, tok=${tokType}, keys=${(session.loginKeys || []).join('/')}, playerList=${playerListProbe})`
+        );
+      }
+      throw new Error(detail);
     }
     return json;
   } catch (err) {
