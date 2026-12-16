@@ -101,6 +101,13 @@ export async function agentJwtLogin(apiConfig = {}, forceRefresh = false) {
       body: form,
       signal: controller.signal,
     });
+    const setCookieHeader = res.headers?.['set-cookie'];
+    const cookieStr = Array.isArray(setCookieHeader)
+      ? setCookieHeader.map((c) => String(c).split(';')[0]).join('; ')
+      : setCookieHeader
+        ? String(setCookieHeader).split(';')[0]
+        : '';
+
     const json = await res.json().catch(() => null);
     if (!json) {
       throw new Error(`${label} login returned non-JSON (HTTP ${res.status})`);
@@ -118,6 +125,7 @@ export async function agentJwtLogin(apiConfig = {}, forceRefresh = false) {
 
     const session = {
       token: String(json.data.token),
+      cookie: cookieStr,
       money: String(json.data.money ?? '0'),
       userName: String(json.data.userName || username),
       expiresAtMs,
@@ -182,6 +190,7 @@ async function callAgentJwt(
       Authorization: `Bearer ${session.token}`,
       Accept: 'application/json',
       'User-Agent': 'GameStrike-API/1.0',
+      ...(session.cookie ? { Cookie: session.cookie } : {}),
     },
   };
 
@@ -191,6 +200,9 @@ async function callAgentJwt(
       if (v !== undefined && v !== null) {
         form.append(k, String(v));
       }
+    }
+    if (includeTokenQuery) {
+      form.append('token', session.token);
     }
     options.body = form;
   }
@@ -217,14 +229,20 @@ async function callAgentJwt(
       Number(json?.status_code) === 403 ||
       /please login|login again|unauthenticated|token|expired|not logged/i.test(msgText);
 
-    // Retry once with fresh login; if still rejected with auth error, also append ?token= for Apache/proxy header-strip servers
+    // Retry on auth errors: 1) fresh login, 2) fresh login with canonical case userName + ?token= & body token
     if (isAuthError && retry < 2) {
       tokenCache.delete(cacheKey);
+      const nextCfg =
+        retry >= 1 && session.userName && session.userName !== username
+          ? { ...apiConfig, agentId: session.userName, username: session.userName }
+          : retry >= 1 && username !== username.toLowerCase()
+            ? { ...apiConfig, agentId: username.toLowerCase(), username: username.toLowerCase() }
+            : apiConfig;
       return callAgentJwt(
         method,
         pathAndQuery,
         formFields,
-        apiConfig,
+        nextCfg,
         retry + 1,
         includeQueryParams,
         retry >= 1 ? true : includeTokenQuery
@@ -261,7 +279,11 @@ async function callAgentJwt(
           includeTokenQuery
         );
       }
-      throw new Error(detail);
+      throw new Error(
+        isAuthError
+          ? `${detail} (HTTP ${res.status}, code=${json?.status_code ?? json?.code}, user=${session.userName})`
+          : detail
+      );
     }
     return json;
   } catch (err) {

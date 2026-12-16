@@ -28,7 +28,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import { apiFetch, createRealtimeSocket, enableLockScreenPush } from '../services/api';
+import { ApiError, apiFetch, createRealtimeSocket, enableLockScreenPush } from '../services/api';
 import { gamePosterUrl } from '../utils/gamePosterUrl';
 import { prepareGamePosterDataUrl } from '../utils/prepareGamePosterDataUrl';
 import { ChatMessageText } from './ChatMessageText';
@@ -145,8 +145,21 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
   const [copiedTicketTag, setCopiedTicketTag] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const selectedPlayerIdRef = useRef<string | null>(selectedPlayerId);
+  selectedPlayerIdRef.current = selectedPlayerId;
 
-  const loadOverview = async (authToken: string) => {
+  const clearAdminSession = (reason = 'Session expired. Please sign in again.') => {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    setToken(null);
+    setDbMode('Connecting...');
+    setPlayers([]);
+    setTickets([]);
+    setGames([]);
+    setGateways([]);
+    setAuthError(reason);
+  };
+
+  const loadOverview = async (authToken: string, attempt = 0) => {
     try {
       const data = await apiFetch<any>('/api/admin/overview?reveal=secrets', {}, authToken);
       setDbMode(data.database);
@@ -169,13 +182,27 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
           })),
         });
       }
-      if (!selectedPlayerId && data.players?.length > 0) {
+      if (!selectedPlayerIdRef.current && data.players?.length > 0) {
         setSelectedPlayerId(data.players[0]._id);
       }
     } catch (err: any) {
-      if (err.message?.includes('Unauthorized') || err.message?.includes('Invalid')) {
-        localStorage.removeItem(ADMIN_TOKEN_KEY);
-        setToken(null);
+      const msg = String(err?.message || '');
+      const status = err instanceof ApiError ? err.status : 0;
+      const isAuthFail =
+        status === 401 ||
+        status === 403 ||
+        /unauthorized|invalid|expired|admin access|sign in/i.test(msg);
+      if (isAuthFail) {
+        clearAdminSession(msg || 'Session expired. Please sign in again.');
+        return;
+      }
+      if (attempt < 2) {
+        setTimeout(() => {
+          loadOverview(authToken, attempt + 1);
+        }, 1200);
+      } else {
+        setDbMode('Connection Retry Needed');
+        setSaveBanner(`⚠️ Could not load admin data (${msg || 'Network error'}).`);
       }
     }
   };
@@ -186,6 +213,9 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
 
     const socket = createRealtimeSocket(token);
     adminSocketRef.current = socket;
+    socket.on('auth:expired', () => {
+      clearAdminSession('Admin session expired. Please sign in again.');
+    });
     socket.on('admin:new-player', (newPlayer: any) => {
       setPlayers((prev) => [newPlayer, ...prev.filter((p) => p._id !== newPlayer._id)]);
     });
@@ -211,6 +241,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
       setTypingPlayerId(payload.isTyping ? String(payload.userId) : null);
     });
     socket.on('chat:message', (msg: any) => {
+      const curSelected = selectedPlayerIdRef.current;
       if (msg.sender === 'user') {
         playChime();
         setSaveBanner(`💬 ${msg.playerName || 'Player'}: "${msg.text || 'Sent an image'}"`);
@@ -221,12 +252,12 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
           if (!found) return prev;
           return [found, ...prev.filter((p) => String(p._id) !== uid)];
         });
-        if (uid !== String(selectedPlayerId)) {
+        if (uid !== String(curSelected)) {
           setUnreadMap((prev) => ({ ...prev, [uid]: (prev[uid] || 0) + 1 }));
         }
       }
       setPlayerMessages((prev) => {
-        if (String(msg.userId) !== String(selectedPlayerId)) return prev;
+        if (String(msg.userId) !== String(curSelected)) return prev;
         if (prev.some((m) => m._id === msg._id)) return prev;
         return [...prev, msg];
       });
@@ -237,7 +268,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
       );
     });
     socket.on('chat:cleared', (payload: { userId?: string }) => {
-      if (String(payload?.userId) !== String(selectedPlayerId)) return;
+      if (String(payload?.userId) !== String(selectedPlayerIdRef.current)) return;
       setPlayerMessages([]);
     });
     socket.on('player:updated', (patch: any) => {
@@ -251,7 +282,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
     return () => {
       socket.disconnect();
     };
-  }, [token, selectedPlayerId]);
+  }, [token]);
 
   useEffect(() => {
     if (!token || !selectedPlayerId) return;
