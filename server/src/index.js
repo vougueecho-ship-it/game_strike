@@ -372,57 +372,18 @@ async function fulfillTapTapUpPayment({ merchantReference, token, status, amount
     return updated;
   }
 
-  if (['expired', 'failed', 'cancelled', 'canceled', 'rejected'].includes(paymentStatus)) {
+  if (paymentStatus === 'expired' || paymentStatus === 'failed') {
     const updated = await db.updateTicketStatus(
       ticket.ticketId,
       'Rejected',
       `TapTapUp payment ${paymentStatus}`
     );
-    if (String(updated.bonusType || '') === 'Welcome Bonus') {
-      await db.releaseWelcomeBonus(updated.userId).catch(() => {});
-    }
-    const failMsg = await db.createMessage({
-      userId: String(updated.userId),
-      threadId: 'concierge',
-      sender: 'agent',
-      agentName: 'GameStrike Auto-Cashier',
-      text: `TapTapUp payment for Ticket ${updated.ticketId} (${updated.game}) was **${paymentStatus}**. No credits were loaded — you can start a fresh deposit anytime.`,
-    });
     io.to(`user:${updated.userId}`).emit('ticket:updated', updated);
-    io.to(`user:${updated.userId}`).emit('chat:message', failMsg);
     io.to('admins').emit('ticket:updated', updated);
-
-    const player = await db.findUserById(updated.userId);
-    if (player) {
-      await sendPushToUser(player, {
-        title: `TapTapUp Payment ${paymentStatus}`,
-        body: `Ticket ${updated.ticketId} for ${updated.game || 'GameStrike'} was ${paymentStatus}.`,
-        url: '/#/chat',
-        tag: updated.ticketId,
-      });
-    }
     return updated;
   }
 
   return ticket;
-}
-
-async function syncTapTapUpTicketStatus(ticket, source = 'auto-sync') {
-  if (!ticket?.externalRef || ticket.isManualGateway) return ticket;
-  let session = null;
-  try {
-    session = await verifyTapTapUpToken(ticket.externalRef);
-  } catch {
-    session = await getTapTapUpStatus(ticket.externalRef);
-  }
-  const updated = await fulfillTapTapUpPayment({
-    merchantReference: ticket.ticketId,
-    token: ticket.externalRef,
-    status: session?.status,
-    amount: Number(session?.amount || ticket.amount),
-    source,
-  });
-  return { ticket: updated || ticket, session };
 }
 
 // =========================================================
@@ -451,25 +412,12 @@ app.post(
 
       res.sendStatus(200);
 
-      const eventName = String(req.get('X-TapTapUp-Event') || event.event || '').toLowerCase();
-      const rawStatus = String(event.status || '').toLowerCase();
-      const resolvedStatus =
-        rawStatus ||
-        (eventName === 'payment.completed'
-          ? 'completed'
-          : eventName === 'payment.expired'
-            ? 'expired'
-            : eventName === 'payment.failed'
-              ? 'failed'
-              : eventName === 'payment.cancelled' || eventName === 'payment.canceled'
-                ? 'cancelled'
-                : '');
-
-      if (resolvedStatus) {
+      const eventName = req.get('X-TapTapUp-Event') || event.event || '';
+      if (eventName === 'payment.completed' || String(event.status || '').toLowerCase() === 'completed') {
         await fulfillTapTapUpPayment({
           merchantReference: event.merchant_reference,
-          token: event.token || null,
-          status: resolvedStatus,
+          token: null,
+          status: event.status || 'completed',
           amount: event.amount,
           source: 'taptapup-webhook',
         });
@@ -1749,8 +1697,20 @@ app.get('/api/tickets/:ticketId/sync', requireAuth, async (req, res) => {
       return res.json({ ticket, session: null });
     }
 
-    const result = await syncTapTapUpTicketStatus(ticket, 'live-sync');
-    res.json(result);
+    let session = null;
+    try {
+      session = await verifyTapTapUpToken(ticket.externalRef);
+    } catch {
+      session = await getTapTapUpStatus(ticket.externalRef);
+    }
+    const updated = await fulfillTapTapUpPayment({
+      merchantReference: ticket.ticketId,
+      token: ticket.externalRef,
+      status: session?.status,
+      amount: Number(session?.amount || ticket.amount),
+      source: 'live-sync',
+    });
+    res.json({ ticket: updated || ticket, session });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -2982,35 +2942,4 @@ server.listen(PORT, () => {
     `   TapTapUp API: ${process.env.TAPTAPUP_MERCHANT_ID && process.env.TAPTAPUP_SHARED_SECRET ? 'CONFIGURED' : 'NOT SET'}`
   );
   console.log(`   Admin UI path: ${ADMIN_HASH}`);
-
-  if (process.env.TAPTAPUP_MERCHANT_ID && process.env.TAPTAPUP_SHARED_SECRET) {
-    let tapSyncBusy = false;
-    setInterval(async () => {
-      if (tapSyncBusy) return;
-      tapSyncBusy = true;
-      try {
-        const allTickets = await db.listTickets();
-        const cutoffMs = Date.now() - 45 * 60 * 1000;
-        const pendingTap = allTickets.filter(
-          (t) =>
-            t.type === 'deposit' &&
-            t.status === 'Processing' &&
-            !t.isManualGateway &&
-            Boolean(t.externalRef) &&
-            new Date(t.createdAt || 0).getTime() >= cutoffMs
-        );
-        for (const t of pendingTap) {
-          try {
-            await syncTapTapUpTicketStatus(t, 'auto-poll');
-          } catch {
-            // ignore transient upstream status errors
-          }
-        }
-      } catch {
-        // ignore cycle errors
-      } finally {
-        tapSyncBusy = false;
-      }
-    }, 15000);
-  }
 });
