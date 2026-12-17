@@ -55,7 +55,13 @@ interface InlineChatCardProps {
     gameBalance?: number;
   }) => void;
   onSubmitGameId: (game: string) => void;
-  onSubmitIssue?: (data: { category: string; game: string; referenceId: string; details: string }) => void;
+  onSubmitIssue?: (data: {
+    category: string;
+    game: string;
+    referenceId: string;
+    details: string;
+    screenshotUrl?: string;
+  }) => void;
   onClaimPromo: (promoTitle: string, code: string) => void;
   onSubmitFreeplay?: (data: { screenshot: string; game: string }) => Promise<void>;
   onSyncCashTap?: (ticketId: string) => void;
@@ -117,6 +123,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
   const [issueCategory, setIssueCategory] = useState('Payment Sent, Credits Not Received');
   const [issueRef, setIssueRef] = useState('');
   const [issueDetails, setIssueDetails] = useState('');
+  const [issueScreenshot, setIssueScreenshot] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -1301,17 +1308,64 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
           </div>
         </div>
 
-        <div className="field-group" style={{ marginBottom: 12 }}>
+        <div className="field-group" style={{ marginBottom: 10 }}>
           <label className="field-label">Explain Briefly</label>
           <textarea
             className="field-input"
             rows={2}
             style={{ padding: '8px 10px', fontSize: '0.84rem', resize: 'none' }}
-            placeholder="Describe the issue (you can also upload a screenshot using the image button below)..."
+            placeholder="Describe the issue..."
             value={issueDetails}
             onChange={(e) => setIssueDetails(e.target.value)}
             disabled={submitted}
           />
+        </div>
+
+        <div className="field-group" style={{ marginBottom: 12 }}>
+          <label className="field-label">Screenshot / Proof (Optional)</label>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '9px 12px',
+              borderRadius: 10,
+              border: '1px dashed var(--border-subtle)',
+              background: 'var(--bg-surface-soft)',
+              cursor: submitted ? 'not-allowed' : 'pointer',
+              fontSize: '0.8rem',
+              color: issueScreenshot ? '#4ade80' : 'var(--text-secondary)',
+            }}
+          >
+            <ImagePlus size={16} />
+            <span>{issueScreenshot ? 'Screenshot attached ✓ (tap to change)' : 'Upload Screenshot / Image'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              disabled={submitted}
+              onChange={(e) => readImageFile(e.target.files?.[0], setIssueScreenshot)}
+            />
+          </label>
+          {issueScreenshot && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+              <img
+                src={issueScreenshot}
+                alt="Issue screenshot preview"
+                style={{ width: 64, height: 48, objectFit: 'cover', borderRadius: 7, border: '1px solid var(--border-subtle)' }}
+              />
+              {!submitted && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                  onClick={() => setIssueScreenshot('')}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <button
@@ -1326,6 +1380,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
               game,
               referenceId: issueRef.trim(),
               details: issueDetails.trim(),
+              screenshotUrl: issueScreenshot || undefined,
             });
           }}
         >

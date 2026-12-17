@@ -1975,7 +1975,15 @@ app.post('/api/tickets/withdraw', requireAuth, async (req, res) => {
 
 app.post('/api/tickets/issue', requireAuth, async (req, res) => {
   try {
-    const { category = 'General Issue', game = '', referenceId = '', details = '' } = req.body;
+    const {
+      category = 'General Issue',
+      game = '',
+      referenceId = '',
+      details = '',
+      screenshotUrl = '',
+      receiptScreenshotUrl = '',
+    } = req.body;
+    const issueImage = String(screenshotUrl || receiptScreenshotUrl || '').trim();
     const user = await db.findUserById(req.auth.id);
     const ticketId = `ISS-${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -1987,16 +1995,33 @@ app.post('/api/tickets/issue', requireAuth, async (req, res) => {
       title: `[URGENT] ${category}${game ? ` — ${game}` : ''}`,
       subtitle: `${referenceId ? `Ref: ${referenceId} • ` : ''}${details || 'Player requested live human support'}`,
       game,
+      receiptScreenshotUrl: issueImage,
       status: 'Processing',
       externalRef: referenceId || ticketId,
     });
+
+    if (issueImage) {
+      const shotMsg = await db.createMessage({
+        userId: String(req.auth.id),
+        threadId: 'concierge',
+        sender: 'user',
+        playerName: user?.name || 'Player',
+        text: `[${ticketId}] Issue screenshot attached${details ? `: ${details}` : ''}`,
+        attachmentUrl: issueImage,
+        attachmentName: `${ticketId}-issue.png`,
+      });
+      io.to(`user:${req.auth.id}`).emit('chat:message', shotMsg);
+      io.to('admins').emit('chat:message', { ...shotMsg, playerName: user?.name });
+    }
 
     const agentMsg = await db.createMessage({
       userId: String(req.auth.id),
       threadId: 'concierge',
       sender: 'agent',
       agentName: 'GameStrike Live Support',
-      text: `Priority Support Ticket ${ticketId} created! 🚨 A live human agent has been notified on our Admin Desk and will resolve your issue right here in chat.\n\nIf this is a payment issue, please also tap the image icon below to upload your payment screenshot.`,
+      text: issueImage
+        ? `Priority Support Ticket ${ticketId} created with your screenshot! 🚨 A live human agent has been notified on our Admin Desk and will resolve your issue right here in chat.`
+        : `Priority Support Ticket ${ticketId} created! 🚨 A live human agent has been notified on our Admin Desk and will resolve your issue right here in chat.\n\nIf this is a payment issue, please also tap the image icon below to upload your payment screenshot.`,
       card: 'ticket-receipt',
       cardData: {
         ticketId,
@@ -2014,7 +2039,7 @@ app.post('/api/tickets/issue', requireAuth, async (req, res) => {
     for (const admin of admins) {
       sendPushToUser(admin, {
         title: `🚨 Urgent Issue (${ticketId})`,
-        body: `${user?.name}: ${category} — ${details || 'Needs live agent help'}`,
+        body: `${user?.name}: ${category} — ${details || (issueImage ? 'Screenshot attached' : 'Needs live agent help')}`,
         url: adminUiPath(),
         tag: ticketId,
       });

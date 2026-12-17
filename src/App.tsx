@@ -764,6 +764,7 @@ export const App: React.FC = () => {
     game: string;
     referenceId: string;
     details: string;
+    screenshotUrl?: string;
   }) => {
     if (token) {
       await apiFetch('/api/tickets/issue', { method: 'POST', body: JSON.stringify(data) }, token).catch(() => {});

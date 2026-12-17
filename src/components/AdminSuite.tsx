@@ -1684,7 +1684,13 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                               style={{ width: 96, height: 68, objectFit: 'cover', borderRadius: 7, display: 'block' }}
                             />
                             <span style={{ fontSize: '0.68rem', color: '#ffd166', fontWeight: 600, display: 'flex', gap: 8 }}>
-                              <span>Payment Receipt</span>
+                              <span>
+                                {t.type === 'issue'
+                                  ? 'Issue Screenshot'
+                                  : t.type === 'freeplay'
+                                    ? 'Freeplay Screenshot'
+                                    : 'Payment Receipt'}
+                              </span>
                               <a
                                 href={t.receiptScreenshotUrl}
                                 download={`${t.ticketId}-receipt.png`}
