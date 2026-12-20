@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownCircle,
@@ -28,6 +28,7 @@ import {
   paymentMethodName,
 } from '../data/catalog';
 import { freeplayEligibility, freeplayEligibilityMessage } from '../utils/freeplayEligibility';
+import { liveGamesForPlayer } from '../utils/liveGamesForPlayer';
 
 interface InlineChatCardProps {
   message: ChatMessage;
@@ -87,11 +88,24 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
   onSubmitFreeplay,
   onSyncCashTap,
 }) => {
-  const defaultGame =
-    message.cardData?.preselectedGame ||
-    (games.length > 0 ? games[0].name : '');
+  const liveGames = useMemo(() => liveGamesForPlayer(games, tickets), [games, tickets]);
 
-  const [game, setGame] = useState(defaultGame);
+  const pickDefaultGameName = () =>
+    message.cardData?.preselectedGame ||
+    (liveGames.length > 0 ? liveGames[0].name : '');
+
+  const [game, setGame] = useState(pickDefaultGameName);
+
+  useEffect(() => {
+    if (!liveGames.length) return;
+    const names = new Set(liveGames.map((g) => g.name));
+    const preferred = message.cardData?.preselectedGame;
+    setGame((current) => {
+      if (preferred && names.has(preferred)) return preferred;
+      if (current && names.has(current)) return current;
+      return liveGames[0].name;
+    });
+  }, [liveGames, message.cardData?.preselectedGame]);
   const [amount, setAmount] = useState<number>(20);
   const resolveGatewayBySlug = (slug?: string) => {
     if (!slug) return null;
@@ -189,7 +203,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
           Screenshot the Primary inbox list. The GameStrike email should be visible. Do not open it, and do not mark it as spam. Freeplay loads on the game you pick (Game ID required).
         </p>
         <select className="field-input" value={game} onChange={(e) => setGame(e.target.value)}>
-          {games.map((g) => (
+          {liveGames.map((g) => (
             <option key={g.id} value={g.name}>{g.name}</option>
           ))}
         </select>
@@ -252,10 +266,10 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
             onChange={(e) => setGame(e.target.value)}
             disabled={submitted}
           >
-            {games.length === 0 ? (
+            {liveGames.length === 0 ? (
               <option value="">No live games</option>
             ) : (
-              games.map((g) => (
+              liveGames.map((g) => (
                 <option key={g.id} value={g.name}>
                   {g.name}
                 </option>
@@ -526,10 +540,10 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
             onChange={(e) => setGame(e.target.value)}
             disabled={submitted}
           >
-            {games.length === 0 ? (
+            {liveGames.length === 0 ? (
               <option value="">No live games</option>
             ) : (
-              games.map((g) => (
+              liveGames.map((g) => (
                 <option key={g.id} value={g.name}>
                   {g.name}
                 </option>
@@ -722,7 +736,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
           </span>
         </div>
 
-        {games.length === 0 ? (
+        {liveGames.length === 0 ? (
           <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
             No games are available yet. They will show up here as soon as they are live.
           </p>
@@ -737,7 +751,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
                 onChange={(e) => setGame(e.target.value)}
                 disabled={submitted}
               >
-                {games.map((g) => (
+                {liveGames.map((g) => (
                   <option key={g.id} value={g.name}>
                     {g.name} ({g.category})
                   </option>
@@ -878,10 +892,10 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
               onChange={(e) => setGame(e.target.value)}
               disabled={submitted}
             >
-              {games.length === 0 ? (
+              {liveGames.length === 0 ? (
                 <option value="">No live games</option>
               ) : (
-                games.map((g) => (
+                liveGames.map((g) => (
                   <option key={g.id} value={g.name}>
                     {g.name}
                   </option>
@@ -1288,7 +1302,7 @@ export const InlineChatCard: React.FC<InlineChatCardProps> = ({
               disabled={submitted}
             >
               <option value="">General</option>
-              {games.map((g) => (
+              {liveGames.map((g) => (
                 <option key={g.id} value={g.name}>
                   {g.name}
                 </option>

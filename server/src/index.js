@@ -1108,18 +1108,21 @@ app.post('/api/admin/push/send', requireAdmin, async (req, res) => {
 // =========================================================
 // PUBLIC DYNAMIC CATALOG (ONLY REAL CONNECTED GAMES + CASHTAP)
 // =========================================================
+function publicGameRows(games) {
+  return (games || [])
+    .filter((g) => g.enabled !== false)
+    .map(({ apiConfig, ...rest }) => ({
+      ...rest,
+      imageUrl: normalizeGameImageUrl(rest.imageUrl),
+      id: rest.slug || rest.id,
+      slug: rest.slug,
+      apiConnected: Boolean(apiConfig?.isConnected),
+    }));
+}
+
 app.get('/api/games', async (_req, res) => {
   const games = await db.listGames();
-  res.json(
-    games
-      .filter((g) => g.enabled !== false)
-      .map(({ apiConfig, ...rest }) => ({
-        ...rest,
-        imageUrl: normalizeGameImageUrl(rest.imageUrl),
-        id: rest.slug,
-        apiConnected: Boolean(apiConfig?.isConnected),
-      }))
-  );
+  res.json(publicGameRows(games));
 });
 
 const PUBLIC_METHOD_NAMES = {
@@ -1274,9 +1277,12 @@ app.post('/api/device/check', async (req, res) => {
 });
 
 app.get('/api/chat/history', requireAuth, async (req, res) => {
-  const messages = await db.listMessagesByUser(req.auth.id);
-  const tickets = await db.listTickets(req.auth.id);
-  res.json({ messages, tickets });
+  const [messages, tickets, games] = await Promise.all([
+    db.listMessagesByUser(req.auth.id),
+    db.listTickets(req.auth.id),
+    db.listGames(),
+  ]);
+  res.json({ messages, tickets, games: publicGameRows(games) });
 });
 
 app.post('/api/chat/message', requireAuth, async (req, res) => {

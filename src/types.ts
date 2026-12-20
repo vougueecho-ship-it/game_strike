@@ -72,7 +72,9 @@ export interface UserProfile {
 
 export interface GameItem {
   id: string;
+  slug?: string;
   name: string;
+  enabled?: boolean;
   tag: string;
   category: 'Fish Tables' | 'Slots' | 'Sweeps' | 'Hot';
   platforms: ('iOS' | 'Android' | 'Web')[];

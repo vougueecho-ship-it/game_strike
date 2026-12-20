@@ -168,11 +168,15 @@ export const App: React.FC = () => {
   const socketRef = useRef<ReturnType<typeof createRealtimeSocket> | null>(null);
   const expireSessionRef = useRef<() => void>(() => {});
 
-  // Load live API-connected games, CashTap + Manual gateways & platform bonus/withdraw settings
+  const applyGamesCatalog = (list: unknown) => {
+    setGames(Array.isArray(list) ? (list as GameItem[]) : []);
+  };
+
+  // Load live games, gateways & platform settings (refresh after login too)
   useEffect(() => {
     apiFetch<GameItem[]>('/api/games')
-      .then((list) => setGames(Array.isArray(list) ? list : []))
-      .catch(() => setGames([]));
+      .then(applyGamesCatalog)
+      .catch(() => {});
     apiFetch<PaymentGateway[]>('/api/gateways')
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) setGateways(list);
@@ -183,7 +187,7 @@ export const App: React.FC = () => {
         if (s && typeof s.welcomeBonusPercent === 'number') setSettings(s);
       })
       .catch(() => {});
-  }, [route]);
+  }, [route, token]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
@@ -255,13 +259,16 @@ export const App: React.FC = () => {
         if (isUnauthorized(err)) expireSessionRef.current();
       });
 
-    apiFetch<{ messages: any[]; tickets: any[] }>('/api/chat/history', {}, token)
+    apiFetch<{ messages: any[]; tickets: any[]; games?: GameItem[] }>('/api/chat/history', {}, token)
       .then((res) => {
         if (res.messages?.length) {
           setMessages(res.messages.map(mapServerMsg));
         }
         if (res.tickets?.length) {
           setTickets(res.tickets.map(mapServerTicket));
+        }
+        if (res.games?.length) {
+          applyGamesCatalog(res.games);
         }
       })
       .catch((err) => {
