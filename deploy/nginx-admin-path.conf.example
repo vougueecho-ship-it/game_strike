@@ -1,0 +1,7 @@
+# Add inside your gamestrike.io HTTPS server { } block (alongside existing SPA try_files).
+# Lets https://gamestrike.io/gs-secure-desk-7f3a open the admin panel (admin APK + bookmarks).
+# Replace the slug if ADMIN_UI_SLUG / VITE_ADMIN_UI_SLUG differs.
+
+location = /gs-secure-desk-7f3a {
+  try_files /index.html =404;
+}

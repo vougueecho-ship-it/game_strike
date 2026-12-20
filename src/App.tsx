@@ -24,6 +24,7 @@ import { PAYMENT_GATEWAYS as DEFAULT_GATEWAYS } from './data/catalog';
 import { paymentMethodName } from './data/catalog';
 import { getClientDevicePayload } from './utils/clientDevice';
 import { freeplayEligibility, freeplayEligibilityMessage } from './utils/freeplayEligibility';
+import { adminPanelHash, parseAppRoute } from './adminRoute';
 
 const STORAGE_USER_KEY = 'gamestrike_user_v1';
 const STORAGE_TOKEN_KEY = 'gamestrike_token_v1';
@@ -41,20 +42,6 @@ function withoutSiteWallet(profile: UserProfile): UserProfile {
   const next = { ...profile };
   delete next.walletBalance;
   return next;
-}
-
-/** Must match ADMIN_UI_SLUG in server/.env and admin-app/capacitor.config.ts */
-const ADMIN_UI_SLUG =
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_ADMIN_UI_SLUG ||
-  'gs-secure-desk-7f3a';
-
-function parseRouteFromHash(): RouteView {
-  const hash = window.location.hash || '';
-  if (hash === '#/games') return 'games';
-  if (hash === `#/${ADMIN_UI_SLUG}`) return 'admin';
-  const isDev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
-  if (isDev && hash === '#/admin') return 'admin';
-  return 'chat';
 }
 
 let googleSignInFlight: Promise<void> | null = null;
@@ -140,7 +127,7 @@ export const App: React.FC = () => {
   const [pushEnabled, setPushEnabled] = useState<boolean>(
     () => typeof Notification !== 'undefined' && Notification.permission === 'granted'
   );
-  const [route, setRoute] = useState<RouteView>(parseRouteFromHash);
+  const [route, setRoute] = useState<RouteView>(parseAppRoute);
   const [googleReturn, setGoogleReturn] = useState(() => {
     if (typeof window === 'undefined') return false;
     const search = new URLSearchParams(window.location.search);
@@ -195,13 +182,17 @@ export const App: React.FC = () => {
   }, [darkMode]);
 
   useEffect(() => {
-    const onHashChange = () => setRoute(parseRouteFromHash());
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    const onRouteSync = () => setRoute(parseAppRoute());
+    window.addEventListener('hashchange', onRouteSync);
+    window.addEventListener('popstate', onRouteSync);
+    return () => {
+      window.removeEventListener('hashchange', onRouteSync);
+      window.removeEventListener('popstate', onRouteSync);
+    };
   }, []);
 
   const navigate = (target: RouteView) => {
-    window.location.hash = `#/${target}`;
+    window.location.hash = target === 'admin' ? adminPanelHash() : `#/${target}`;
     setRoute(target);
   };
 

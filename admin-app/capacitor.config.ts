@@ -8,7 +8,8 @@ const config: CapacitorConfig = {
   appName: 'GameStrike Admin',
   webDir: '../dist',
   server: {
-    url: `https://gamestrike.io/#/${ADMIN_UI_SLUG}`,
+    /** Path URL — Android WebView often drops the # fragment on cold start. */
+    url: `https://gamestrike.io/${ADMIN_UI_SLUG}`,
     androidScheme: 'https',
     cleartext: true,
   },
