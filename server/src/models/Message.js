@@ -15,6 +15,8 @@ const messageSchema = new mongoose.Schema(
       {
         label: String,
         action: String,
+        paymentSlug: String,
+        preselectedGame: String,
       },
     ],
     read: { type: Boolean, default: false },

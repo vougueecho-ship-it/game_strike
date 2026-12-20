@@ -859,6 +859,100 @@ function buildIntentHints({ latestText, games, gateways, check, hasAttachment })
   };
 }
 
+function wantsPaymentInteractiveUi(text) {
+  const q = String(text || '').toLowerCase();
+  if (isDepositBonusQuestion(text)) return false;
+  return (
+    /\b(tag|handle|qr)\b/.test(q) ||
+    /\b(chime|zelle|venmo|cashapp|cash app|btc|lightning|crypto|apple pay|google pay|paypal|taptapup)\b/.test(q) ||
+    /\b(payment method|payment gateway|pay with|deposit with|how (do i|to) pay)\b/.test(q) ||
+    /\b(available|accept|do you have|have you got|support)\b[^\n]{0,40}\b(deposit|payment|paypal|pay)\b/.test(q) ||
+    /\b(send|give|show|share)\b[^\n]{0,24}\b(tag|chime|zelle|payment)\b/.test(q) ||
+    wantsAllPaymentMethods(text)
+  );
+}
+
+function depositGatewaysList(gateways) {
+  return (gateways || []).filter((g) => g.enabled !== false && g.supportsDeposit !== false);
+}
+
+/** All gateways that match what the player named (e.g. both Chime rows). */
+function matchPaymentGatewaysForUi(gateways, text) {
+  const live = depositGatewaysList(gateways);
+  if (!live.length) return [];
+  const q = String(text || '').toLowerCase();
+  const singles = [];
+  const pushUnique = (gw) => {
+    if (!gw) return;
+    const slug = paymentSlug(gw);
+    if (!singles.some((row) => paymentSlug(row) === slug)) singles.push(gw);
+  };
+  if (/chime/.test(q)) live.filter((g) => /chime/i.test(`${g.name} ${g.slug} ${g.handle}`)).forEach(pushUnique);
+  else if (/zelle/.test(q)) live.filter((g) => /zelle/i.test(`${g.name} ${g.slug}`)).forEach(pushUnique);
+  else if (/cash\s*app|cashapp/.test(q)) live.filter((g) => /cash/i.test(`${g.name} ${g.slug}`)).forEach(pushUnique);
+  else if (/btc|lightning|crypto|usdt/.test(q)) live.filter((g) => /btc|lightning|wallet|crypto/i.test(`${g.name} ${g.slug}`)).forEach(pushUnique);
+  else if (/apple|google/.test(q)) live.filter((g) => /apple|google|coinbase/i.test(`${g.name} ${g.slug}`)).forEach(pushUnique);
+  else if (/paypal/.test(q)) live.filter((g) => /paypal/i.test(`${g.name} ${g.slug}`)).forEach(pushUnique);
+  if (singles.length) return singles;
+  const one = matchPaymentMethod(live, text);
+  if (one) return [one];
+  if (wantsAllPaymentMethods(text) || wantsPaymentInteractiveUi(text)) return live;
+  return [];
+}
+
+function buildPaymentQuickReplies(gateways, text) {
+  const matched = matchPaymentGatewaysForUi(gateways, text);
+  const replies = [];
+  const cap = 4;
+  for (const gw of matched.slice(0, cap)) {
+    const name = String(gw.name || 'Payment').trim();
+    replies.push({
+      label: `Pay with ${name}`,
+      action: 'payments',
+      paymentSlug: paymentSlug(gw),
+    });
+  }
+  if (matched.length > 1) {
+    replies.push({ label: 'All payment options', action: 'payments' });
+  }
+  replies.push({ label: 'Deposit', action: 'deposit' });
+  return replies;
+}
+
+function wantsGameIdInteractiveUi(text, games) {
+  const q = String(text || '').toLowerCase();
+  if (/\b(password|reset|forgot)\b/.test(q)) return false;
+  if (/\bwhat('s| is) my\b/.test(q) && /\b(id|username|login|user name)\b/.test(q)) return false;
+  if (
+    /\b(game id|gameid|new id|create id|make id|open account|instant id|generate id)\b/.test(q) ||
+    /\b(need|want|get|create|make|generate)\b.{0,40}\b(game )?(id|account|login|username)\b/.test(q)
+  ) {
+    return true;
+  }
+  if (keywordAction(text) === 'game-id') return true;
+  const live = (games || []).filter((g) => g.enabled !== false);
+  const named = matchLiveGame(live, text);
+  if (named && /\b(id|account|username|login|register|sign up)\b/.test(q)) return true;
+  return false;
+}
+
+function buildGameIdQuickReplies(games, text) {
+  const live = (games || []).filter((g) => g.enabled !== false);
+  const matched = matchLiveGame(live, text);
+  const cap = 5;
+  const picks = matched ? [matched] : live;
+  const replies = picks.slice(0, cap).map((g) => ({
+    label: `Create ${g.name} ID`,
+    action: 'game-id',
+    preselectedGame: g.name,
+  }));
+  if (!matched && live.length > 1) {
+    replies.push({ label: 'New Game ID', action: 'game-id' });
+  }
+  replies.push({ label: 'Deposit', action: 'deposit' });
+  return replies.slice(0, 7);
+}
+
 function applyConciergePresentation({
   safeAction,
   latestText,
@@ -876,28 +970,50 @@ function applyConciergePresentation({
   const matchedGame = matchLiveGame(liveGames, latestText);
   const matchedPay = matchPaymentMethod(gateways, latestText);
   const formActions = new Set(['deposit', 'withdraw', 'game-id', 'payments', 'freeplay', 'issue', 'bonuses']);
+  const paymentUi = wantsPaymentInteractiveUi(latestText);
+  const gameIdUi = wantsGameIdInteractiveUi(latestText, games) && !paymentUi;
 
   if (formActions.has(action) && matchedGame?.name) {
     cardData = { ...(cardData || {}), preselectedGame: matchedGame.name };
   }
 
+  if (paymentUi) {
+    action = 'payments';
+    presentation = { ...cardFor('payments'), quickReplies: buildPaymentQuickReplies(gateways, latestText) };
+    const matchedList = matchPaymentGatewaysForUi(gateways, latestText);
+    if (matchedList.length === 1) {
+      cardData = { ...(cardData || {}), preselectedPaymentSlug: paymentSlug(matchedList[0]) };
+    }
+  } else if (gameIdUi || action === 'game-id') {
+    action = 'game-id';
+    presentation = { ...cardFor('game-id'), quickReplies: buildGameIdQuickReplies(liveGames, latestText) };
+    if (matchedGame?.name) {
+      cardData = { ...(cardData || {}), preselectedGame: matchedGame.name };
+    }
+  }
+
   const wantsPayFlow =
+    paymentUi ||
     action === 'payments' ||
     action === 'deposit' ||
     (!infoQuestion && /\b(deposit|pay|load|bhejo|send|use|karo|krna|krdo|top ?up)\b/i.test(latestText));
 
-  if (matchedPay && !wantsAllPaymentMethods(latestText) && wantsPayFlow) {
+  if (!paymentUi && matchedPay && !wantsAllPaymentMethods(latestText) && wantsPayFlow) {
     cardData = { ...(cardData || {}), preselectedPaymentSlug: paymentSlug(matchedPay) };
     if (action === 'payments' || (!action && generated?.action === 'payments')) {
       action = 'payments';
       presentation = cardFor('payments');
     }
-  } else if (action === 'payments') {
-    cardData = cardData?.preselectedGame ? { preselectedGame: cardData.preselectedGame } : null;
+  } else if (action === 'payments' && !paymentUi) {
+    cardData = cardData?.preselectedGame ? { preselectedGame: cardData.preselectedGame } : cardData;
   }
 
-  if (action === 'deposit') {
+  if (action === 'deposit' && !paymentUi) {
     presentation = cardFor('deposit');
+  }
+
+  if (formActions.has(action) && !presentation.card) {
+    presentation = cardFor(action);
   }
 
   return { action, presentation, cardData };
@@ -934,7 +1050,8 @@ function conciergeSystemPrompt(facts, intentHints) {
     '- Games: only catalog.liveGames / games[]. Match messy names (jvua, vault 999, juwa2, vegas sweep) to the closest live game.',
     '- If gameLookup says onTheFloor false, that game is NOT offered; list gameLookup.liveGameNames.',
     '- Payments: only payments[]. One named method (typos OK) → answer ONLY that row. "sab / all" → list all.',
-    '- Generic deposit without a method → action "deposit". Named method + pay/deposit → action "payments" unless they only ask what the tag is (then action "").',
+    '- Generic deposit without a method → action "deposit". Payment tag / Chime / Zelle / "what do you accept" → action "payments" (short text; tap-to-pay UI opens under your message).',
+    '- New Game ID / create account / "ID for Juwa" → action "game-id" (short text; create-ID form + game buttons open under your message).',
     '- If they ask how much bonus on $X or "if I deposit N dollars", compute from bonuses (welcome vs regular using completedDeposits) — never answer with a payment tag.',
     '- Links: game/play link → playerLink; app/APK → downloadUrl only if set.',
     '- Account numbers (deposits, tickets, freeplay, referrals) only from siteFacts — never invent.',
@@ -942,8 +1059,8 @@ function conciergeSystemPrompt(facts, intentHints) {
     '',
     'intentHints are server fuzzy matches (typos) — use only when they match what the player meant; ignore payment hints on bonus/deposit math questions.',
     '',
-    'ACTIONS open in-app forms only when they want to DO it now (deposit, withdraw, game-id, etc.).',
-    'Pure questions (how much, what is, status, what is the tag) → action "".',
+    'ACTIONS open in-app forms when they want to pay, cash out, or get a Game ID (deposit, withdraw, game-id, payments, bonuses, issue).',
+    'Payment method / tag questions → action "payments". Bonus math or ticket status only → action "".',
     'Never action freeplay if freeplayEligible is false or freeplayPending is true.',
     '',
     'Reply JSON only: {"text":"...","action":""}.',
@@ -1044,12 +1161,20 @@ export async function buildSupportReply({ user, message, settings, games, gatewa
   }
 
   const infoQuestion = isInfoQuestion(latestText);
+  const paymentUi = wantsPaymentInteractiveUi(latestText);
+  const gameIdUi = wantsGameIdInteractiveUi(latestText, games);
   let action = generated.action || '';
+  const keepActionOnInfo =
+    paymentUi ||
+    gameIdUi ||
+    ['payments', 'deposit', 'withdraw', 'game-id', 'bonuses', 'freeplay', 'issue'].includes(action);
   if (infoQuestion && !generated.action) action = '';
-  else if (infoQuestion && generated.action) {
+  else if (infoQuestion && generated.action && !keepActionOnInfo) {
     const wantsForm = /\b(open|start|karo|krdo|krna|chahiye|form|abhi|now|jaldi)\b/i.test(latestText);
     if (!wantsForm) action = '';
   }
+  if (paymentUi && (action === '' || action === 'payments')) action = 'payments';
+  else if (gameIdUi && (action === '' || action === 'game-id')) action = 'game-id';
   let safeAction = action;
   if (safeAction === 'freeplay' && (!facts.freeplayEligible || facts.freeplayPending)) {
     safeAction = '';

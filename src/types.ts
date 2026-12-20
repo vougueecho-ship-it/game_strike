@@ -144,6 +144,10 @@ export type InteractiveCardType =
 export interface QuickReply {
   label: string;
   action: string;
+  /** Opens payment-methods card with this gateway pre-selected */
+  paymentSlug?: string;
+  /** Opens game-id form with this game pre-selected */
+  preselectedGame?: string;
 }
 
 export interface ChatMessage {

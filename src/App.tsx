@@ -511,11 +511,20 @@ export const App: React.FC = () => {
   const handleTriggerAction = (
     action: string,
     preselectedGame?: string,
-    overrideThread?: ThreadId
+    overrideThread?: ThreadId,
+    extras?: { preselectedPaymentSlug?: string }
   ) => {
     const targetThread = overrideThread || activeThread;
+    const paySlug = extras?.preselectedPaymentSlug;
 
-    if (action === 'deposit') {
+    if (action === 'deposit' && paySlug) {
+      pushAgentReply(targetThread, {
+        text: 'Tap below to finish your deposit — pick amount, game, and pay.',
+        card: 'payment-methods',
+        cardData: { preselectedGame, preselectedPaymentSlug: paySlug },
+        quickReplies: [{ label: 'Deposit', action: 'deposit' }],
+      });
+    } else if (action === 'deposit') {
       pushAgentReply(targetThread, {
         text: 'Sure! Fill out your quick Deposit Request below and copy our official payment tag. Once sent, you can upload your receipt screenshot right here in chat.',
         card: 'deposit-form',
@@ -537,8 +546,11 @@ export const App: React.FC = () => {
       });
     } else if (action === 'payments') {
       pushAgentReply(targetThread, {
-        text: 'Here are our verified 24/7 Payment Gateways (0% fees on all deposits & withdrawals):',
+        text: paySlug
+          ? 'Finish your deposit below — amount, game, then pay.'
+          : 'Here are our verified 24/7 Payment Gateways (0% fees on all deposits & withdrawals):',
         card: 'payment-methods',
+        cardData: paySlug ? { preselectedGame, preselectedPaymentSlug: paySlug } : { preselectedGame },
         quickReplies: [
           { label: '💳 Make a Deposit', action: 'deposit' },
           { label: '💸 Request Cashout', action: 'withdraw' },

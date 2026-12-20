@@ -64,7 +64,12 @@ interface ChatSuiteProps {
   onEditMessage?: (messageId: string, newText: string) => void;
   onDeleteMessage?: (messageId: string) => void;
   onReactMessage?: (messageId: string, emoji: string) => void;
-  onTriggerAction: (action: string, preselectedGame?: string) => void;
+  onTriggerAction: (
+    action: string,
+    preselectedGame?: string,
+    overrideThread?: ThreadId,
+    extras?: { preselectedPaymentSlug?: string }
+  ) => void;
   onSubmitDeposit: (data: {
     game: string;
     amount: number;
@@ -724,7 +729,11 @@ export const ChatSuite: React.FC<ChatSuiteProps> = ({
                             key={qr.action + qr.label}
                             type="button"
                             className="quick-chip"
-                            onClick={() => onTriggerAction(qr.action)}
+                            onClick={() =>
+                              onTriggerAction(qr.action, qr.preselectedGame, undefined, {
+                                preselectedPaymentSlug: qr.paymentSlug,
+                              })
+                            }
                           >
                             {qr.label}
                           </button>
