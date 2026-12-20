@@ -12,6 +12,7 @@ import {
   ImagePlus,
   Landmark,
   LogOut,
+  Menu,
   MessageSquare,
   Moon,
   Pencil,
@@ -112,6 +113,9 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
   const [pushTitle, setPushTitle] = useState('⚡ 20% Reload Bonus Live!');
   const [pushBody, setPushBody] = useState('Deposit $20+ right now in GameStrike.io chat and claim 20% extra play credit.');
   const [pushStatus, setPushStatus] = useState('');
+  const [pushTargetUserId, setPushTargetUserId] = useState('');
+  const [pushBroadcastAll, setPushBroadcastAll] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // API config editing state
   const [editingGame, setEditingGame] = useState<any | null>(null);
@@ -725,14 +729,31 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handleAdminSignOut = () => {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    setToken(null);
+    setMobileNavOpen(false);
+  };
+
   const handleBroadcastPush = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) return;
+    if (!pushBroadcastAll && !pushTargetUserId) {
+      setPushStatus('Pick a player, or enable “Send to all players” for a marketing blast.');
+      setTimeout(() => setPushStatus(''), 4500);
+      return;
+    }
     const res = await apiFetch<any>(
       '/api/admin/push/send',
       {
         method: 'POST',
-        body: JSON.stringify({ title: pushTitle, body: pushBody, url: '/#/chat' }),
+        body: JSON.stringify({
+          title: pushTitle,
+          body: pushBody,
+          url: '/#/chat',
+          broadcastAll: pushBroadcastAll,
+          userId: pushBroadcastAll ? undefined : pushTargetUserId,
+        }),
       },
       token
     );
@@ -897,9 +918,18 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
   const activeNavLabel = navItems.find((n) => n.id === tab)?.label || 'Admin Panel';
 
   return (
-    <div className="admin-shell">
+    <div className={`admin-shell ${mobileNavOpen ? 'admin-shell--nav-open' : ''}`}>
+      {mobileNavOpen ? (
+        <button
+          type="button"
+          className="admin-sidebar-backdrop"
+          aria-label="Close menu"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      ) : null}
+
       {/* LEFT ADMIN SIDEBAR */}
-      <aside className="admin-sidebar">
+      <aside className={`admin-sidebar ${mobileNavOpen ? 'is-open' : ''}`}>
         <div className="admin-sidebar-brand">
           <BrandLogo size="sm" subtitle="ADMIN SUITE" />
         </div>
@@ -913,7 +943,10 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                 key={item.id}
                 type="button"
                 className={`admin-nav-item ${tab === item.id ? 'active' : ''}`}
-                onClick={() => setTab(item.id)}
+                onClick={() => {
+                  setTab(item.id);
+                  setMobileNavOpen(false);
+                }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <Icon size={17} />
@@ -945,14 +978,12 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="btn-secondary admin-sidebar-logout"
               title="Sign Out Admin"
-              onClick={() => {
-                localStorage.removeItem(ADMIN_TOKEN_KEY);
-                setToken(null);
-              }}
+              onClick={handleAdminSignOut}
             >
               <LogOut size={16} />
+              <span>Log out</span>
             </button>
           </div>
         </div>
@@ -961,13 +992,27 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
       {/* RIGHT MAIN WORKSPACE (FIXED HEIGHT WITH INTERNAL SCROLL) */}
       <div className="admin-workspace">
         <header className="admin-topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.12rem', fontWeight: 700 }}>
-              {activeNavLabel}
-            </h2>
+          <div className="admin-topbar-start">
+            <button
+              type="button"
+              className="icon-btn admin-menu-btn"
+              aria-label="Open menu"
+              onClick={() => setMobileNavOpen((open) => !open)}
+            >
+              <Menu size={20} />
+            </button>
+            <h2 className="admin-topbar-title">{activeNavLabel}</h2>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="admin-topbar-actions">
+            <button
+              type="button"
+              className="btn-secondary admin-topbar-logout"
+              onClick={handleAdminSignOut}
+            >
+              <LogOut size={15} />
+              <span>Log out</span>
+            </button>
             <a
               href="/downloads/GameStrike-Admin.apk"
               download="GameStrike-Admin.apk"
@@ -988,25 +1033,11 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
               <BellRing size={15} color="#ffd166" />
               <span>Enable Alerts</span>
             </button>
-            <button type="button" className="icon-btn" onClick={onToggleTheme}>
+            <button type="button" className="icon-btn admin-theme-btn" onClick={onToggleTheme}>
               {darkMode ? <Sun size={17} /> : <Moon size={17} />}
             </button>
           </div>
         </header>
-
-        {/* Mobile Horizontal Nav Fallback */}
-        <div className="admin-mobile-tabs">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`filter-pill ${tab === item.id ? 'active' : ''}`}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label} {item.count !== undefined ? `(${item.count})` : ''}
-            </button>
-          ))}
-        </div>
 
         {saveBanner && (
           <div className="admin-live-banner">
@@ -2953,7 +2984,8 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
               Send Lock-Screen Push Notification
             </h2>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: 18 }}>
-              Deliver instant lock-screen alerts to all installed PWA & Capacitor Android/iOS players.
+              Sends only to the player you pick (their registered phone/browser). Use “all players” only for
+              marketing broadcasts.
             </p>
 
             {pushStatus && (
@@ -2963,6 +2995,34 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
             )}
 
             <form onSubmit={handleBroadcastPush}>
+              <div className="field-group">
+                <label className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={pushBroadcastAll}
+                    onChange={(e) => setPushBroadcastAll(e.target.checked)}
+                  />
+                  Send to all players (marketing broadcast)
+                </label>
+              </div>
+              {!pushBroadcastAll && (
+                <div className="field-group">
+                  <label className="field-label">Player</label>
+                  <select
+                    className="field-input"
+                    value={pushTargetUserId}
+                    onChange={(e) => setPushTargetUserId(e.target.value)}
+                    required={!pushBroadcastAll}
+                  >
+                    <option value="">Select player…</option>
+                    {players.map((p) => (
+                      <option key={p._id} value={p._id}>
+                        {p.name || p.contact || p._id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="field-group">
                 <label className="field-label">Notification Title</label>
                 <input className="field-input" value={pushTitle} onChange={(e) => setPushTitle(e.target.value)} required />
@@ -2979,7 +3039,9 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
               </div>
               <button type="submit" className="btn-primary" style={{ width: '100%' }}>
                 <BellRing size={16} />
-                <span>Send Lock-Screen Push to All Players</span>
+                <span>
+                  {pushBroadcastAll ? 'Send marketing push to all players' : 'Send push to this player only'}
+                </span>
               </button>
             </form>
           </div>

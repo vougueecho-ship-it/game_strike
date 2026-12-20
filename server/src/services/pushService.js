@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import jwt from 'jsonwebtoken';
 import webpush from 'web-push';
+import { db } from '../db/store.js';
 
 let vapidPublicKey = process.env.VAPID_PUBLIC_KEY || '';
 let vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || '';
@@ -107,7 +108,8 @@ async function sendFcmMessage(token, payload) {
   );
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error?.message || 'FCM send failed.');
+    const detail = data.error?.message || data.error?.status || 'FCM send failed.';
+    throw new Error(detail);
   }
   return true;
 }
@@ -130,6 +132,8 @@ export async function sendPushToUser(user, payload) {
   });
 
   const results = { webPushSent: 0, fcmSent: 0, errors: [] };
+  const staleEndpoints = [];
+  const staleFcmTokens = [];
 
   // 1. Web Push (PWA & Mobile/Desktop Lock-Screen Notifications)
   const subs = user?.pushSubscriptions || [];
@@ -142,6 +146,9 @@ export async function sendPushToUser(user, payload) {
       results.webPushSent += 1;
     } catch (err) {
       results.errors.push(err?.message || 'web-push error');
+      if (err?.statusCode === 410 || err?.statusCode === 404) {
+        if (sub?.endpoint) staleEndpoints.push(sub.endpoint);
+      }
     }
   }
 
@@ -177,9 +184,20 @@ export async function sendPushToUser(user, payload) {
         }
         results.fcmSent += 1;
       } catch (err) {
-        results.errors.push(err?.message || 'fcm error');
+        const msg = String(err?.message || 'fcm error');
+        results.errors.push(msg);
+        if (/not\s*found|unregistered|invalid.+registration/i.test(msg)) {
+          staleFcmTokens.push(token);
+        }
       }
     }
+  }
+
+  if (user?._id && (staleEndpoints.length || staleFcmTokens.length)) {
+    await db.removePushEndpoints(user._id, {
+      endpoints: staleEndpoints,
+      fcmTokens: staleFcmTokens,
+    });
   }
 
   return results;

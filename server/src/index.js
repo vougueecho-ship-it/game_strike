@@ -1083,12 +1083,37 @@ app.post('/api/push/subscribe', requireAuth, async (req, res) => {
   }
 });
 
+app.post('/api/push/unsubscribe', requireAuth, async (req, res) => {
+  try {
+    const { subscription, fcmToken, clearAll } = req.body || {};
+    if (clearAll) {
+      await db.clearPushForUser(req.auth.id);
+    } else {
+      await db.removePushEndpoints(req.auth.id, {
+        fcmToken,
+        endpoint: subscription?.endpoint,
+      });
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.post('/api/admin/push/send', requireAdmin, async (req, res) => {
   try {
-    const { userId, title, body, url } = req.body;
-    const targets = userId
-      ? [await db.findUserById(userId)].filter(Boolean)
-      : await db.listPlayers();
+    const { userId, title, body, url, broadcastAll } = req.body;
+    if (!broadcastAll && !userId) {
+      return res.status(400).json({
+        error: 'Select a player, or turn on “Send to all players” for a marketing broadcast.',
+      });
+    }
+    const targets = broadcastAll
+      ? await db.listPlayers()
+      : [await db.findUserById(userId)].filter(Boolean);
+    if (!targets.length) {
+      return res.status(404).json({ error: 'Player not found.' });
+    }
 
     let totalWeb = 0;
     let totalFcm = 0;

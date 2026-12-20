@@ -76,6 +76,12 @@ function urlBase64ToUint8Array(base64String: string) {
 }
 
 let nativePushHooked = false;
+let lastRegisteredFcmToken: string | null = null;
+
+export function resetNativePushRegistration() {
+  nativePushHooked = false;
+  lastRegisteredFcmToken = null;
+}
 
 export async function enableNativePushOnLaunch(authToken?: string | null): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
@@ -121,6 +127,7 @@ export async function enableLockScreenPush(token: string): Promise<{
 
         PushNotifications.addListener('registration', async (fcm) => {
           try {
+            lastRegisteredFcmToken = fcm.value;
             await apiFetch(
               '/api/push/subscribe',
               {
@@ -193,5 +200,29 @@ export async function enableLockScreenPush(token: string): Promise<{
   });
 
   return { ok: true };
+}
+
+/** Stop lock-screen pushes for this account (call on sign-out). */
+export async function detachLockScreenPush(authToken: string | null): Promise<void> {
+  if (!authToken) return;
+  try {
+    const body: Record<string, unknown> = {};
+    if (Capacitor.isNativePlatform()) {
+      if (lastRegisteredFcmToken) body.fcmToken = lastRegisteredFcmToken;
+      else body.clearAll = true;
+    } else if ('serviceWorker' in navigator) {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        body.subscription = { endpoint: subscription.endpoint };
+        await subscription.unsubscribe();
+      }
+    }
+    await apiFetch('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify(body) }, authToken);
+  } catch {
+    // ignore — sign-out should still proceed
+  } finally {
+    resetNativePushRegistration();
+  }
 }
 

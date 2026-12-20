@@ -6,6 +6,7 @@ import { AdminSuite } from './components/AdminSuite';
 import {
   apiFetch,
   createRealtimeSocket,
+  detachLockScreenPush,
   enableLockScreenPush,
   enableNativePushOnLaunch,
   isUnauthorized,
@@ -451,6 +452,7 @@ export const App: React.FC = () => {
   }, []);
 
   const handleSignOut = () => {
+    const signingOutToken = token;
     setUser(null);
     setToken(null);
     setMessages([]);
@@ -460,6 +462,7 @@ export const App: React.FC = () => {
     localStorage.removeItem(STORAGE_MSGS_KEY);
     localStorage.removeItem(STORAGE_TICKETS_KEY);
     navigate('chat');
+    void detachLockScreenPush(signingOutToken);
   };
 
   const expireSession = () => {

@@ -962,7 +962,82 @@ export const db = {
     await Otp.deleteOne({ key });
     return true;
   },
+  /** Same phone/browser token must belong to only one account (prevents broadcast to prior logins). */
+  async detachPushEndpointsFromOtherUsers(userId, { fcmToken, endpoint } = {}) {
+    const uid = String(userId);
+    if (useMongo) {
+      if (fcmToken) {
+        await User.updateMany(
+          { _id: { $ne: uid }, fcmTokens: fcmToken },
+          { $pull: { fcmTokens: fcmToken } }
+        );
+      }
+      if (endpoint) {
+        await User.updateMany(
+          { _id: { $ne: uid }, 'pushSubscriptions.endpoint': endpoint },
+          { $pull: { pushSubscriptions: { endpoint } } }
+        );
+      }
+      return;
+    }
+    for (const u of localState.users) {
+      if (String(u._id) === uid) continue;
+      if (fcmToken && u.fcmTokens?.length) {
+        u.fcmTokens = u.fcmTokens.filter((t) => t !== fcmToken);
+      }
+      if (endpoint && u.pushSubscriptions?.length) {
+        u.pushSubscriptions = u.pushSubscriptions.filter((s) => s.endpoint !== endpoint);
+      }
+    }
+    saveLocal();
+  },
+
+  async removePushEndpoints(userId, { fcmToken, endpoint, fcmTokens, endpoints } = {}) {
+    const uid = String(userId);
+    const tokens = [...(fcmTokens || []), ...(fcmToken ? [fcmToken] : [])].filter(Boolean);
+    const eps = [...(endpoints || []), ...(endpoint ? [endpoint] : [])].filter(Boolean);
+    if (!tokens.length && !eps.length) return null;
+
+    if (useMongo) {
+      const update = { $pull: {} };
+      if (tokens.length) update.$pull.fcmTokens = { $in: tokens };
+      if (eps.length) update.$pull.pushSubscriptions = { endpoint: { $in: eps } };
+      if (!Object.keys(update.$pull).length) return null;
+      return User.findByIdAndUpdate(uid, update, { new: true }).lean();
+    }
+    const u = localState.users.find((x) => String(x._id) === uid);
+    if (!u) return null;
+    if (tokens.length && u.fcmTokens?.length) {
+      u.fcmTokens = u.fcmTokens.filter((t) => !tokens.includes(t));
+    }
+    if (eps.length && u.pushSubscriptions?.length) {
+      u.pushSubscriptions = u.pushSubscriptions.filter((s) => !eps.includes(s.endpoint));
+    }
+    saveLocal();
+    return u;
+  },
+
+  async clearPushForUser(userId) {
+    const uid = String(userId);
+    if (useMongo) {
+      return User.findByIdAndUpdate(
+        uid,
+        { $set: { fcmTokens: [], pushSubscriptions: [] } },
+        { new: true }
+      ).lean();
+    }
+    const u = localState.users.find((x) => String(x._id) === uid);
+    if (!u) return null;
+    u.fcmTokens = [];
+    u.pushSubscriptions = [];
+    saveLocal();
+    return u;
+  },
+
   async addPushSubscription(userId, subscription, fcmToken) {
+    const endpoint = subscription?.endpoint;
+    await db.detachPushEndpointsFromOtherUsers(userId, { fcmToken, endpoint });
+
     if (useMongo) {
       const update = {};
       if (subscription?.endpoint) {
