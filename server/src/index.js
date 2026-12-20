@@ -2633,6 +2633,13 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
         .includes('vegas sweep');
     if (body.apiConfig) {
       body.apiConfig = await preserveMaskedGameApiSecrets(slug, body.apiConfig);
+      const grProvider = String(body.apiConfig.provider || '').toLowerCase();
+      if (grProvider === 'gameroom' || grProvider === 'game-room' || slug === 'game-room') {
+        body.apiConfig.provider = 'gameroom';
+        if (body.apiConfig.agentId) {
+          body.apiConfig.agentId = String(body.apiConfig.agentId).toLowerCase().trim();
+        }
+      }
     }
     if (isVegas) {
       body.apiConfig = { ...(body.apiConfig || {}), provider: 'vegassweep' };

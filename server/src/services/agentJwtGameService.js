@@ -399,6 +399,107 @@ export async function agentJwtResolvePlayerId(userIdOrAccount, apiConfig = {}) {
   return String(found.id);
 }
 
+async function gameroomInsertPlayer(formFields, apiConfig = {}) {
+  const { baseUrl, username, password, label } = resolveAgentJwtConfig(apiConfig);
+  const loginCandidates = [...new Set([username, username.toLowerCase(), 'gamestrike'].filter(Boolean))];
+
+  let lastErr = null;
+  for (const loginUser of loginCandidates) {
+    const cfg = { ...apiConfig, agentId: loginUser, username: loginUser };
+    const cacheKey = `${baseUrl}::${loginUser}::${password}`;
+    tokenCache.delete(cacheKey);
+
+    let session;
+    try {
+      session = await agentJwtLogin(cfg, true);
+    } catch (err) {
+      lastErr = err;
+      continue;
+    }
+
+    const payloads = [
+      {
+        name: 'bearer+cookie+query+form',
+        url: `${session.baseUrl}/api/player/insertPlayer?token=${encodeURIComponent(session.token)}`,
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          'X-Token': session.token,
+          Accept: 'application/json',
+          'User-Agent': 'PostmanRuntime/7.43.0',
+          ...(session.cookie ? { Cookie: session.cookie } : {}),
+        },
+        body: 'form',
+      },
+      {
+        name: 'cookie+query+form',
+        url: `${session.baseUrl}/api/player/insertPlayer?token=${encodeURIComponent(session.token)}`,
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'PostmanRuntime/7.43.0',
+          ...(session.cookie ? { Cookie: session.cookie } : {}),
+        },
+        body: 'form',
+      },
+      {
+        name: 'urlencoded+token',
+        url: `${session.baseUrl}/api/player/insertPlayer`,
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+          'User-Agent': 'PostmanRuntime/7.43.0',
+          ...(session.cookie ? { Cookie: session.cookie } : {}),
+        },
+        body: 'urlencoded',
+      },
+    ];
+
+    for (const attempt of payloads) {
+      try {
+        let body;
+        if (attempt.body === 'urlencoded') {
+          const qs = new URLSearchParams();
+          for (const [k, v] of Object.entries(formFields)) {
+            if (v !== undefined && v !== null) qs.set(k, String(v));
+          }
+          qs.set('token', session.token);
+          body = qs.toString();
+        } else {
+          const form = new FormData();
+          for (const [k, v] of Object.entries(formFields)) {
+            if (v !== undefined && v !== null) form.append(k, String(v));
+          }
+          form.append('token', session.token);
+          body = form;
+        }
+
+        const res = await ipv4Fetch(attempt.url, {
+          method: 'POST',
+          headers: attempt.headers,
+          body,
+        });
+        const json = await res.json().catch(() => null);
+        const code = Number(json?.status_code ?? res.status);
+        if (code === 200 && Number(json?.code) !== 1) {
+          return json;
+        }
+        lastErr = new Error(
+          `${label} insertPlayer (${attempt.name}): ${json?.message || `HTTP ${res.status} code ${code}`}`
+        );
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+  }
+
+  throw (
+    lastErr ||
+    new Error(
+      `${label}: insertPlayer failed with code 410. Balance works but player create is blocked — ask vendor to enable API player insert for agent "${username}" and close web store login sessions.`
+    )
+  );
+}
+
 export async function agentJwtAddUser({ account, nickname = '-', loginPwd }, apiConfig = {}) {
   const cleanAccount = sanitizeAgentJwtAccount(account);
   const pwd = String(loginPwd || '123456');
@@ -407,21 +508,16 @@ export async function agentJwtAddUser({ account, nickname = '-', loginPwd }, api
       .replace(/[^a-zA-Z0-9_-]/g, '')
       .slice(0, 16) || '-';
 
-  const gameroom = isGameroomProvider(apiConfig);
-  const res = await callAgentJwt(
-    'POST',
-    '/api/player/insertPlayer',
-    {
-      username: cleanAccount,
-      nickname: safeNick,
-      password: pwd,
-      money: '0',
-    },
-    apiConfig,
-    0,
-    gameroom,
-    gameroom
-  );
+  const formPayload = {
+    username: cleanAccount,
+    nickname: safeNick,
+    password: pwd,
+    money: '0',
+  };
+
+  const res = isGameroomProvider(apiConfig)
+    ? await gameroomInsertPlayer(formPayload, apiConfig)
+    : await callAgentJwt('POST', '/api/player/insertPlayer', formPayload, apiConfig);
 
   let playerId = res.data?.id ? String(res.data.id) : '';
   const createdAccount = String(res.data?.account || res.data?.username || cleanAccount);
