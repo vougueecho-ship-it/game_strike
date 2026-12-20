@@ -40,22 +40,10 @@ function md5(str) {
   return crypto.createHash('md5').update(String(str)).digest('hex').toLowerCase();
 }
 
-function terminalUsesMillisecondTime(apiConfig = {}) {
-  const provider = String(apiConfig.provider || '').toLowerCase().trim();
-  if (['milkyway', 'milky-way', 'pandamaster', 'panda-master', 'orionstars', 'orion-star'].includes(provider)) {
-    return true;
-  }
-  const base = String(apiConfig.baseUrl || '').toLowerCase();
-  return (
-    base.includes('milkywayapp') ||
-    base.includes('pandamaster') ||
-    base.includes('orionstars')
-  );
-}
-
-function nextTimestamp(apiConfig = {}) {
-  const scope = String(apiConfig.baseUrl || apiConfig.provider || 'default');
-  let ts = terminalUsesMillisecondTime(apiConfig) ? Date.now() : Math.floor(Date.now() / 1000);
+/** Doc examples use 10-digit Unix seconds; some live hosts accept ms — we retry both on 201. */
+function nextTimestamp(apiConfig = {}, useMilliseconds = false) {
+  const scope = `${String(apiConfig.baseUrl || apiConfig.provider || 'default')}:${useMilliseconds ? 'ms' : 's'}`;
+  let ts = useMilliseconds ? Date.now() : Math.floor(Date.now() / 1000);
   const prev = Number(lastTimestampUsed.get(scope) || 0);
   if (ts <= prev) ts = prev + 1;
   lastTimestampUsed.set(scope, ts);
@@ -192,12 +180,13 @@ export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) 
   const { baseUrl, agentName, agentPassword, label } = resolveFireKirinConfig(apiConfig);
   const cacheKey = `${baseUrl}::${agentName}::${md5(agentPassword)}`;
   const cached = sessionCache.get(cacheKey);
-  const shortCache = terminalUsesMillisecondTime(apiConfig) ? 45 * 1000 : 8 * 60 * 1000;
+  const shortCache = 45 * 1000;
   if (!forceRefresh && cached && Date.now() - cached.loggedInAt < shortCache) {
     return { ...cached, baseUrl, agentName, label };
   }
 
-  const time = nextTimestamp(apiConfig);
+  const useMs = Boolean(apiConfig._terminalTimeMs);
+  const time = nextTimestamp(apiConfig, useMs);
   const data = await sendFireKirinRaw(
     baseUrl,
     'agentLogin',
@@ -223,11 +212,13 @@ export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) 
 }
 
 async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 0) {
-  const freshLogin =
-    retry > 0 || terminalUsesMillisecondTime(apiConfig);
-  const session = await fireKirinAgentLogin(apiConfig, freshLogin);
+  const cfg = {
+    ...apiConfig,
+    _terminalTimeMs: retry === 1,
+  };
+  const session = await fireKirinAgentLogin(cfg, true);
   const label = session.label || resolveTerminalPreset(apiConfig).label;
-  const time = nextTimestamp(apiConfig);
+  const time = nextTimestamp(cfg, Boolean(cfg._terminalTimeMs));
   const sign = md5(
     `${session.agentName.toLowerCase()}${String(time)}${session.agentKey.toLowerCase()}`
   );
@@ -254,9 +245,8 @@ async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 
         msg.includes('login') ||
         msg.includes('session'))
     ) {
-      sessionCache.delete(
-        `${session.baseUrl}::${session.agentName}::${md5(resolveFireKirinConfig(apiConfig).agentPassword)}`
-      );
+      const { baseUrl, agentName, agentPassword } = resolveFireKirinConfig(apiConfig);
+      sessionCache.delete(`${baseUrl}::${agentName}::${md5(agentPassword)}`);
       return callFireKirinSigned(action, params, apiConfig, retry + 1);
     }
     throw err;
