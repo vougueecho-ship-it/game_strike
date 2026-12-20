@@ -1,8 +1,9 @@
 /** Models to try when GEMINI_MODEL is unset or returns 404. */
 const GEMINI_MODEL_FALLBACKS = [
   'gemini-2.0-flash',
-  'gemini-2.5-flash',
+  'gemini-2.0-flash-lite',
   'gemini-1.5-flash',
+  'gemini-2.5-flash',
 ];
 
 export function resolveGeminiModel() {

@@ -89,6 +89,75 @@ function clip(value, max = 500) {
   return String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Smaller JSON for Gemini — faster, fewer timeouts (full facts stay in DB-driven UI). */
+function compactSiteFactsForPrompt(facts) {
+  const liveGames = facts.catalog?.liveGames || facts.games || [];
+  return {
+    playerName: facts.playerName,
+    completedDeposits: facts.completedDeposits,
+    freeplayEligible: facts.freeplayEligible,
+    freeplayPending: facts.freeplayPending,
+    bonuses: facts.bonuses,
+    myGameIds: facts.myGameIds,
+    gameLoads: facts.gameLoads,
+    payments: (facts.payments || []).map((p) => ({
+      slug: p.slug,
+      name: p.name,
+      tag: p.tag,
+    })),
+    recentRequests: (facts.recentRequests || []).slice(0, 5),
+    liveGames: liveGames.map((g) => ({
+      name: g.name,
+      slug: g.slug,
+      minDeposit: g.minDeposit,
+      playerLink: g.playerLink || g.hasPlayerLink ? g.playerLink || 'yes' : '',
+      downloadUrl: g.downloadUrl || g.hasAppDownload ? g.downloadUrl || 'yes' : '',
+    })),
+    referralsJoined: facts.referralsJoined,
+    referralsRewarded: facts.referralsRewarded,
+    referralsEarned: facts.referralsEarned,
+  };
+}
+
+function isCashoutMinimumQuestion(text) {
+  const q = String(text || '').toLowerCase();
+  return /cash\s*out|cashout|withdraw|payout/.test(q) && /\b(min|minimum|how much|kitna|kitne)\b/.test(q);
+}
+
+/** Only when Gemini is down — answers from siteFacts math, not general offline chat. */
+function safetyNetWhenGeminiDown(text, facts) {
+  const q = String(text || '').toLowerCase();
+  if (isCashoutMinimumQuestion(text)) {
+    const line = describeCashoutMinimum(facts);
+    if (line) return { text: line, action: '' };
+  }
+  if (isDepositBonusQuestion(text)) {
+    const amt = parseDepositAmountFromQuestion(text);
+    if (amt) {
+      const line = describeHypotheticalDepositBonus(facts, amt);
+      if (line) return { text: line, action: '' };
+    }
+  }
+  if (/^hi$|^hello$|^hey$/.test(q.trim())) {
+    const names = (facts.liveGames || facts.catalog?.liveGames || [])
+      .map((g) => g.name)
+      .filter(Boolean)
+      .slice(0, 8)
+      .join(', ');
+    return {
+      text: names
+        ? `Hey ${String(facts.playerName || 'there').split(' ')[0]}. Live games: ${names}. Ask about deposit, bonus, cashout, or a Game ID.`
+        : 'Hey — ask me about deposit, bonus, cashout, payment tags, or a Game ID on GameStrike.',
+      action: '',
+    };
+  }
+  return null;
+}
+
 function siteFacts({ user, settings, games, gateways, tickets }) {
   const s = settings || {};
   return {
@@ -1021,20 +1090,45 @@ function applyConciergePresentation({
 
 function parseModelJson(raw) {
   const cleaned = String(raw || '').replace(/```json|```/gi, '').trim();
-  try {
-    const parsed = JSON.parse(cleaned);
-    const action = ACTIONS.has(parsed.action) ? parsed.action : '';
-    const text = clip(parsed.text, 900);
+  const fromObject = (obj) => {
+    if (!obj || typeof obj !== 'object') return null;
+    const action = ACTIONS.has(obj.action) ? obj.action : '';
+    const text = clip(obj.text ?? obj.reply ?? obj.message, 900);
     if (!text) return null;
     return { text, action };
+  };
+  try {
+    return fromObject(JSON.parse(cleaned));
   } catch {
-    const text = clip(cleaned, 900);
-    if (!text || text.startsWith('{')) return null;
-    return { text, action: '' };
   }
+  const brace = cleaned.match(/\{[\s\S]*\}/);
+  if (brace) {
+    try {
+      const parsed = fromObject(JSON.parse(brace[0]));
+      if (parsed) return parsed;
+    } catch {
+    }
+  }
+  if (cleaned && !cleaned.startsWith('{') && cleaned.length > 2) {
+    return { text: clip(cleaned, 900), action: '' };
+  }
+  return null;
 }
 
-function conciergeSystemPrompt(facts, intentHints) {
+function generationConfigForModel(model) {
+  const base = {
+    temperature: 0.45,
+    maxOutputTokens: 512,
+    responseMimeType: 'application/json',
+  };
+  if (/gemini-2\.5|gemini-3/i.test(String(model || ''))) {
+    return { ...base, thinkingConfig: { thinkingBudget: 0 } };
+  }
+  return base;
+}
+
+function conciergeSystemPrompt(factsFull, intentHints) {
+  const facts = compactSiteFactsForPrompt(factsFull);
   return [
     'You are the GameStrike.io live chat desk. Text like a real human — short, clear, warm.',
     'LANGUAGE: Every reply must be in English only. Never use Roman Urdu, Urdu script, or mixed Urdu–English in "text". If the player writes in Roman Urdu, Urdu, or any other language, understand them and answer in English.',
@@ -1074,12 +1168,7 @@ async function geminiGenerateContent({ apiKey, model, system, history, latestTex
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: conversationContents(history, latestText),
-    generationConfig: {
-      temperature: 0.55,
-      maxOutputTokens: 640,
-      responseMimeType: 'application/json',
-      thinkingConfig: { thinkingBudget: 0 },
-    },
+    generationConfig: generationConfigForModel(model),
   };
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -1102,39 +1191,51 @@ async function askGemini({ facts, history, latestText, intentHints }) {
   if (!apiKey) return null;
   const system = conciergeSystemPrompt(facts, intentHints);
   const models = geminiModelCandidates();
+  const timeoutMs = Math.min(120000, Math.max(15000, Number(process.env.GEMINI_TIMEOUT_MS || 45000)));
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
-  try {
-    for (const model of models) {
-      const { res, data } = await geminiGenerateContent({
-        apiKey,
-        model,
-        system,
-        history,
-        latestText,
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const retryable = res.status === 404 || res.status === 503;
-        console.warn(
-          `[Concierge] Gemini ${model} failed (${res.status})${retryable && models.indexOf(model) < models.length - 1 ? ' — trying next model' : ''}.`
-        );
-        if (retryable && models.indexOf(model) < models.length - 1) continue;
-        return null;
+  let lastError = '';
+  for (const model of models) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await sleep(500 * attempt);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const { res, data } = await geminiGenerateContent({
+          apiKey,
+          model,
+          system,
+          history,
+          latestText,
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          const msg = data?.error?.message || res.statusText || String(res.status);
+          lastError = `${model} HTTP ${res.status}: ${msg}`;
+          const retryable = [404, 429, 500, 502, 503].includes(res.status);
+          console.warn(`[Concierge] Gemini ${lastError}`);
+          if (retryable && (attempt < 2 || models.indexOf(model) < models.length - 1)) continue;
+          break;
+        }
+        const candidate = data?.candidates?.[0];
+        const finish = candidate?.finishReason || '';
+        if (finish && finish !== 'STOP' && finish !== 'MAX_TOKENS') {
+          console.warn(`[Concierge] Gemini ${model} finishReason=${finish}`);
+        }
+        const raw = candidate?.content?.parts?.map((part) => part.text || '').join('') || '';
+        const parsed = parseModelJson(raw);
+        if (parsed) return parsed;
+        lastError = `${model} empty or invalid JSON`;
+        console.warn(`[Concierge] Gemini ${model} returned empty or invalid JSON (attempt ${attempt + 1}).`);
+      } catch (err) {
+        lastError = `${model} ${err.message}`;
+        console.warn(`[Concierge] Gemini unavailable (${lastError}).`);
+      } finally {
+        clearTimeout(timer);
       }
-      const raw = data?.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
-      const parsed = parseModelJson(raw);
-      if (parsed) return parsed;
-      console.warn(`[Concierge] Gemini ${model} returned empty or invalid JSON.`);
     }
-    return null;
-  } catch (err) {
-    console.warn(`[Concierge] Gemini unavailable (${err.message}).`);
-    return null;
-  } finally {
-    clearTimeout(timer);
   }
+  if (lastError) console.warn(`[Concierge] All Gemini attempts failed. Last: ${lastError}`);
+  return null;
 }
 
 export async function buildSupportReply({ user, message, settings, games, gateways, tickets, history }) {
@@ -1150,7 +1251,10 @@ export async function buildSupportReply({ user, message, settings, games, gatewa
     intentHints.matchedPaymentName = '';
   }
 
-  const generated = await askGemini({ facts, history, latestText, intentHints });
+  let generated = await askGemini({ facts, history, latestText, intentHints });
+  if (!generated?.text) {
+    generated = safetyNetWhenGeminiDown(latestText, { ...facts, liveGames: facts.catalog?.liveGames });
+  }
   if (!generated?.text) {
     if (!apiKey) console.warn('[Concierge] GEMINI_API_KEY is not set.');
     else console.warn('[Concierge] Gemini returned no reply for this message.');
