@@ -20,6 +20,20 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var slug = '%VITE_ADMIN_UI_SLUG%';
+        if (!slug || slug.indexOf('VITE_') === 0) slug = 'gs-secure-desk-7f3a';
+        var p = (location.pathname || '').replace(/\/$/, '') || '/';
+        var h = location.hash || '';
+        var q = location.search || '';
+        if (q.indexOf('gs_admin=1') !== -1 || p === '/' + slug || h.indexOf('#/' + slug) === 0) {
+          try {
+            sessionStorage.setItem('gs_native_admin', '1');
+          } catch (e) {}
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

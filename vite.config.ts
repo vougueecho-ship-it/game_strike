@@ -38,7 +38,15 @@ const apkAndGamesStatic = {
   },
 }
 
+const injectAdminSlug = {
+  name: 'inject-admin-slug',
+  transformIndexHtml(html: string) {
+    const slug = process.env.VITE_ADMIN_UI_SLUG || 'gs-secure-desk-7f3a';
+    return html.replace(/%VITE_ADMIN_UI_SLUG%/g, slug);
+  },
+}
+
 export default defineConfig({
-  plugins: [apkAndGamesStatic, react()],
+  plugins: [apkAndGamesStatic, injectAdminSlug, react()],
 })
 

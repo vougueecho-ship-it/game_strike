@@ -16,8 +16,24 @@ export function adminPanelPath(): string {
   return `/${adminUiSlug()}`;
 }
 
+const ADMIN_NATIVE_FLAG = 'gs_admin';
+
+/** GameStrike Admin APK (io.gamestrike.admin) — set in index bootstrap + Capacitor. */
+export function isAdminNativeShell(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (sessionStorage.getItem('gs_native_admin') === '1') return true;
+  } catch {
+    /* private mode */
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (params.get(ADMIN_NATIVE_FLAG) === '1') return true;
+  return false;
+}
+
 /** Browser hash + path (Capacitor admin APK) both open AdminSuite. */
 export function isAdminRouteLocation(): boolean {
+  if (isAdminNativeShell()) return true;
   const slug = adminUiSlug();
   const hash = window.location.hash || '';
   const path = (window.location.pathname || '/').replace(/\/$/, '') || '/';
@@ -28,6 +44,14 @@ export function isAdminRouteLocation(): boolean {
   const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
   if (isDev && (hash === '#/admin' || path === '/admin')) return true;
   return false;
+}
+
+export function adminLiveUrl(): string {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin?.startsWith('http')
+      ? window.location.origin
+      : 'https://gamestrike.io';
+  return `${origin}/?${ADMIN_NATIVE_FLAG}=1${adminPanelHash()}`;
 }
 
 export function parseAppRoute(): RouteView {

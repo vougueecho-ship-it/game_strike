@@ -24,7 +24,7 @@ import { PAYMENT_GATEWAYS as DEFAULT_GATEWAYS } from './data/catalog';
 import { paymentMethodName } from './data/catalog';
 import { getClientDevicePayload } from './utils/clientDevice';
 import { freeplayEligibility, freeplayEligibilityMessage } from './utils/freeplayEligibility';
-import { adminPanelHash, parseAppRoute } from './adminRoute';
+import { adminPanelHash, adminUiSlug, isAdminRouteLocation, parseAppRoute } from './adminRoute';
 
 const STORAGE_USER_KEY = 'gamestrike_user_v1';
 const STORAGE_TOKEN_KEY = 'gamestrike_token_v1';
@@ -188,6 +188,34 @@ export const App: React.FC = () => {
     return () => {
       window.removeEventListener('hashchange', onRouteSync);
       window.removeEventListener('popstate', onRouteSync);
+    };
+  }, []);
+
+  useEffect(() => {
+    const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+    if (!cap?.isNativePlatform?.()) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        const info = await App.getInfo();
+        if (cancelled || info.id !== 'io.gamestrike.admin') return;
+        try {
+          sessionStorage.setItem('gs_native_admin', '1');
+        } catch {
+          /* ignore */
+        }
+        setRoute('admin');
+        const slug = adminUiSlug();
+        if (!isAdminRouteLocation() && !window.location.hash.includes(slug)) {
+          window.location.hash = adminPanelHash();
+        }
+      } catch {
+        /* @capacitor/app unavailable in browser build */
+      }
+    })();
+    return () => {
+      cancelled = true;
     };
   }, []);
 

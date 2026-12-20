@@ -28,4 +28,6 @@ cd android
 
 APK: `android/app/build/outputs/apk/debug/app-debug.apk`
 
-The app loads: `https://gamestrike.io/gs-secure-desk-7f3a` (see `capacitor.config.ts`).
+The app loads: `https://gamestrike.io/?gs_admin=1#/gs-secure-desk-7f3a` (see `capacitor.config.ts`).
+
+**Important:** Deploy the latest frontend to the VPS (`npm run build` on the server) so `?gs_admin=1` opens AdminSuite instead of player login.
