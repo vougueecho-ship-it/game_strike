@@ -114,15 +114,7 @@ function resolveFireKirinConfig(apiConfig = {}) {
   return { baseUrl, agentName, agentPassword, label };
 }
 
-async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal Game API') {
-  const url = `${baseUrl}/ws/service.ashx?action=${encodeURIComponent(action)}`;
-  const formParams = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== null) {
-      formParams.append(k, String(v));
-    }
-  }
-
+async function sendFireKirinRawOnce(url, body, label) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -133,7 +125,7 @@ async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal 
         Accept: 'application/json',
         'User-Agent': 'GameStrike-FK-Client/1.0',
       },
-      body: formParams.toString(),
+      body,
       signal: controller.signal,
     });
 
@@ -146,16 +138,48 @@ async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal 
     try {
       json = JSON.parse(text);
     } catch {
-      throw new Error(`${label} returned non-JSON response (HTTP ${res.status}): ${text.slice(0, 120)}`);
+      const err = new Error(
+        `${label} HTTP ${res.status}: upstream error (not JSON). Panda/MW APIs often return 502 until VPS IP is whitelisted. Body: ${text.slice(0, 80)}`
+      );
+      err.httpStatus = res.status;
+      throw err;
     }
 
     if (Number(json.code) !== 200) {
       const err = new Error(`[${label} Code ${json.code}] ${json.msg || 'Request failed'}`);
       err.fkCode = Number(json.code);
+      err.httpStatus = res.status;
       throw err;
     }
     return json;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal Game API') {
+  const formParams = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null) {
+      formParams.append(k, String(v));
+    }
+  }
+  const body = formParams.toString();
+  const urlBody = `${baseUrl}/ws/service.ashx?action=${encodeURIComponent(action)}`;
+  const urlQuery = `${urlBody}&${body}`;
+
+  try {
+    return await sendFireKirinRawOnce(urlBody, body, label);
   } catch (err) {
+    const status = Number(err.httpStatus || 0);
+    const isPanda = String(baseUrl).toLowerCase().includes('pandamaster');
+    if (isPanda && (status === 502 || status === 504 || status === 0)) {
+      try {
+        return await sendFireKirinRawOnce(urlQuery, body, label);
+      } catch (retryErr) {
+        err = retryErr;
+      }
+    }
     const causeCode = err?.cause?.code || err?.code || '';
     const causeMsg = err?.cause?.message || '';
     if (
@@ -164,15 +188,13 @@ async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal 
       causeCode === 'ETIMEDOUT'
     ) {
       throw new Error(
-        `${label} connection timed out (${baseUrl}) — ask vendor to whitelist VPS IP 2.25.218.82 and confirm API base URL/port.`
+        `${label} connection timed out (${baseUrl}) — PM doc URL is correct; ask vendor to whitelist VPS IP 2.25.218.82 and open port 8034.`
       );
     }
     if (causeCode || causeMsg) {
       throw new Error(`${label} network error (${causeCode || causeMsg}) on ${baseUrl}`);
     }
     throw err;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
