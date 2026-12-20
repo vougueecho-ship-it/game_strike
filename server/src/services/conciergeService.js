@@ -406,6 +406,9 @@ export function matchPaymentMethod(gateways, text) {
   const live = (gateways || []).filter((g) => g.enabled !== false);
   if (!live.length) return null;
   const q = String(text || '').toLowerCase();
+  if (isCashoutOrWithdrawQuestion(text) && !paymentMentioned(text)) {
+    return null;
+  }
   const regexBySlug = [
     ['cashapp', /cash\s*a\s*p{1,2}|cahs?app|cashap\b|ca\$happ/i],
     ['chime', /\bchim[e]?\b|\bchme\b/i],
@@ -445,6 +448,12 @@ function wantsAllPaymentMethods(text) {
     /\b(all|sab|every|available|options|methods|payment methods|kaunse payment|konse payment)\b/.test(q) &&
     /\b(payment|pay|tag|method|deposit)\b/.test(q)
   );
+}
+
+/** "cashout" must not match Cash App payment tags (substring "cash"). */
+function isCashoutOrWithdrawQuestion(text) {
+  const q = String(text || '').toLowerCase();
+  return /cash\s*out|cashout|withdraw|payout|redeem/.test(q);
 }
 
 function paymentMentioned(text) {
@@ -908,7 +917,12 @@ export async function buildSupportReply({ user, message, settings, games, gatewa
   let text = chosen.text;
   if (!generated) {
     const matchedPay = matchPaymentMethod(gateways, latestText);
-    if (matchedPay && !wantsAllPaymentMethods(latestText) && infoQuestion) {
+    if (
+      matchedPay &&
+      !wantsAllPaymentMethods(latestText) &&
+      infoQuestion &&
+      !isCashoutOrWithdrawQuestion(latestText)
+    ) {
       text = describePaymentGateway(matchedPay);
     }
   }
