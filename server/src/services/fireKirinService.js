@@ -34,19 +34,44 @@ function resolveTerminalPreset(apiConfig = {}) {
 
 // Cache dynamic agentKey per (baseUrl + agentName)
 const sessionCache = new Map();
-let lastTimestampUsed = 0;
+const lastTimestampUsed = new Map();
 
 function md5(str) {
   return crypto.createHash('md5').update(String(str)).digest('hex').toLowerCase();
 }
 
-function nextTimestamp() {
-  let ts = Math.floor(Date.now() / 1000);
-  if (ts <= lastTimestampUsed) {
-    ts = lastTimestampUsed + 1;
+function terminalUsesMillisecondTime(apiConfig = {}) {
+  const provider = String(apiConfig.provider || '').toLowerCase().trim();
+  if (['milkyway', 'milky-way', 'pandamaster', 'panda-master', 'orionstars', 'orion-star'].includes(provider)) {
+    return true;
   }
-  lastTimestampUsed = ts;
+  const base = String(apiConfig.baseUrl || '').toLowerCase();
+  return (
+    base.includes('milkywayapp') ||
+    base.includes('pandamaster') ||
+    base.includes('orionstars')
+  );
+}
+
+function nextTimestamp(apiConfig = {}) {
+  const scope = String(apiConfig.baseUrl || apiConfig.provider || 'default');
+  let ts = terminalUsesMillisecondTime(apiConfig) ? Date.now() : Math.floor(Date.now() / 1000);
+  const prev = Number(lastTimestampUsed.get(scope) || 0);
+  if (ts <= prev) ts = prev + 1;
+  lastTimestampUsed.set(scope, ts);
   return ts;
+}
+
+function normalizeTerminalBaseUrl(baseUrl = '', provider = '') {
+  let url = String(baseUrl || '').trim().replace(/\/+$/, '');
+  const p = String(provider || '').toLowerCase();
+  if (url.includes('orionstars.vip:8833')) {
+    url = url.replace(':8833', ':8033');
+  }
+  if (p.includes('orion') && /:88\d{2}$/.test(url) && !url.includes(':8033')) {
+    url = url.replace(/:88\d{2}$/, ':8033');
+  }
+  return url;
 }
 
 export function sanitizeFireKirinAccount(rawAccount) {
@@ -65,14 +90,17 @@ function resolveFireKirinConfig(apiConfig = {}) {
     provider === 'fire-kirin' ||
     String(apiConfig.baseUrl || '').toLowerCase().includes('firekirin');
 
-  const baseUrl = (
-    apiConfig.baseUrl ||
-    (isFk ? process.env.FIREKIRIN_BASE_URL : '') ||
-    preset.baseUrl ||
-    DEFAULT_FK_BASE_URL
-  )
-    .trim()
-    .replace(/\/+$/, '');
+  const baseUrl = normalizeTerminalBaseUrl(
+    (
+      apiConfig.baseUrl ||
+      (isFk ? process.env.FIREKIRIN_BASE_URL : '') ||
+      preset.baseUrl ||
+      DEFAULT_FK_BASE_URL
+    )
+      .trim()
+      .replace(/\/+$/, ''),
+    provider
+  );
   const agentName = String(
     apiConfig.agentId ||
       apiConfig.agentName ||
@@ -98,7 +126,7 @@ function resolveFireKirinConfig(apiConfig = {}) {
   return { baseUrl, agentName, agentPassword, label };
 }
 
-async function sendFireKirinRaw(baseUrl, action, params = {}) {
+async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal Game API') {
   const url = `${baseUrl}/ws/service.ashx?action=${encodeURIComponent(action)}`;
   const formParams = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
@@ -130,11 +158,11 @@ async function sendFireKirinRaw(baseUrl, action, params = {}) {
     try {
       json = JSON.parse(text);
     } catch {
-      throw new Error(`Fire Kirin returned non-JSON response (HTTP ${res.status}): ${text.slice(0, 120)}`);
+      throw new Error(`${label} returned non-JSON response (HTTP ${res.status}): ${text.slice(0, 120)}`);
     }
 
     if (Number(json.code) !== 200) {
-      const err = new Error(`[Fire Kirin Code ${json.code}] ${json.msg || 'Request failed'}`);
+      const err = new Error(`[${label} Code ${json.code}] ${json.msg || 'Request failed'}`);
       err.fkCode = Number(json.code);
       throw err;
     }
@@ -148,11 +176,11 @@ async function sendFireKirinRaw(baseUrl, action, params = {}) {
       causeCode === 'ETIMEDOUT'
     ) {
       throw new Error(
-        `Fire Kirin connection timed out (${baseUrl}) — confirm VPS IP (2.25.218.82) is whitelisted by Fire Kirin or check API Base URL.`
+        `${label} connection timed out (${baseUrl}) — ask vendor to whitelist VPS IP 2.25.218.82 and confirm API base URL/port.`
       );
     }
     if (causeCode || causeMsg) {
-      throw new Error(`Fire Kirin network error (${causeCode || causeMsg}) on ${baseUrl}`);
+      throw new Error(`${label} network error (${causeCode || causeMsg}) on ${baseUrl}`);
     }
     throw err;
   } finally {
@@ -164,16 +192,22 @@ export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) 
   const { baseUrl, agentName, agentPassword, label } = resolveFireKirinConfig(apiConfig);
   const cacheKey = `${baseUrl}::${agentName}::${md5(agentPassword)}`;
   const cached = sessionCache.get(cacheKey);
-  if (!forceRefresh && cached && Date.now() - cached.loggedInAt < 10 * 60 * 1000) {
-    return { ...cached, baseUrl, agentName };
+  const shortCache = terminalUsesMillisecondTime(apiConfig) ? 45 * 1000 : 8 * 60 * 1000;
+  if (!forceRefresh && cached && Date.now() - cached.loggedInAt < shortCache) {
+    return { ...cached, baseUrl, agentName, label };
   }
 
-  const time = nextTimestamp();
-  const data = await sendFireKirinRaw(baseUrl, 'agentLogin', {
-    agentName,
-    agentPasswd: md5(agentPassword),
-    time,
-  });
+  const time = nextTimestamp(apiConfig);
+  const data = await sendFireKirinRaw(
+    baseUrl,
+    'agentLogin',
+    {
+      agentName,
+      agentPasswd: md5(agentPassword),
+      time,
+    },
+    label
+  );
 
   if (!data.agentKey) {
     throw new Error(`${label} agentLogin did not return agentKey.`);
@@ -185,30 +219,45 @@ export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) 
     loggedInAt: Date.now(),
   };
   sessionCache.set(cacheKey, session);
-  return { ...session, baseUrl, agentName };
+  return { ...session, baseUrl, agentName, label };
 }
 
 async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 0) {
-  const session = await fireKirinAgentLogin(apiConfig, retry > 0);
-  const time = nextTimestamp();
+  const freshLogin =
+    retry > 0 || terminalUsesMillisecondTime(apiConfig);
+  const session = await fireKirinAgentLogin(apiConfig, freshLogin);
+  const label = session.label || resolveTerminalPreset(apiConfig).label;
+  const time = nextTimestamp(apiConfig);
   const sign = md5(
     `${session.agentName.toLowerCase()}${String(time)}${session.agentKey.toLowerCase()}`
   );
 
   try {
-    return await sendFireKirinRaw(session.baseUrl, action, {
-      ...params,
-      agentName: session.agentName,
-      time,
-      sign,
-    });
+    return await sendFireKirinRaw(
+      session.baseUrl,
+      action,
+      {
+        ...params,
+        agentName: session.agentName,
+        time,
+        sign,
+      },
+      label
+    );
   } catch (err) {
     const msg = String(err.message || '').toLowerCase();
     if (
-      retry === 0 &&
-      (err.fkCode === 201 || msg.includes('sign') || msg.includes('key') || msg.includes('login'))
+      retry < 2 &&
+      (err.fkCode === 201 ||
+        msg.includes('sign') ||
+        msg.includes('key') ||
+        msg.includes('login') ||
+        msg.includes('session'))
     ) {
-      return callFireKirinSigned(action, params, apiConfig, 1);
+      sessionCache.delete(
+        `${session.baseUrl}::${session.agentName}::${md5(resolveFireKirinConfig(apiConfig).agentPassword)}`
+      );
+      return callFireKirinSigned(action, params, apiConfig, retry + 1);
     }
     throw err;
   }

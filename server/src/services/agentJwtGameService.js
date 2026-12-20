@@ -61,6 +61,12 @@ export const AGENT_JWT_PRESETS = {
 
 const tokenCache = new Map();
 
+export function isGameroomProvider(apiConfig = {}) {
+  const provider = String(apiConfig.provider || '').toLowerCase().trim();
+  const base = String(apiConfig.baseUrl || '').toLowerCase();
+  return provider === 'gameroom' || provider === 'game-room' || base.includes('gameroom777');
+}
+
 function resolveAgentJwtConfig(apiConfig = {}) {
   const provider = String(apiConfig.provider || '').toLowerCase().trim();
   const preset = AGENT_JWT_PRESETS[provider] || null;
@@ -69,7 +75,10 @@ function resolveAgentJwtConfig(apiConfig = {}) {
   const baseUrl = String(apiConfig.baseUrl || preset?.baseUrl || '')
     .trim()
     .replace(/\/+$/, '');
-  const username = String(apiConfig.agentId || apiConfig.username || '').trim();
+  let username = String(apiConfig.agentId || apiConfig.username || '').trim();
+  if (isGameroomProvider({ provider, baseUrl })) {
+    username = username.toLowerCase();
+  }
   const password = String(apiConfig.apiSecret || apiConfig.apiKey || '').trim();
 
   if (!baseUrl) {
@@ -398,6 +407,7 @@ export async function agentJwtAddUser({ account, nickname = '-', loginPwd }, api
       .replace(/[^a-zA-Z0-9_-]/g, '')
       .slice(0, 16) || '-';
 
+  const gameroom = isGameroomProvider(apiConfig);
   const res = await callAgentJwt(
     'POST',
     '/api/player/insertPlayer',
@@ -407,7 +417,10 @@ export async function agentJwtAddUser({ account, nickname = '-', loginPwd }, api
       password: pwd,
       money: '0',
     },
-    apiConfig
+    apiConfig,
+    0,
+    gameroom,
+    gameroom
   );
 
   let playerId = res.data?.id ? String(res.data.id) : '';

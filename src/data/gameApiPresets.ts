@@ -104,7 +104,7 @@ export const GAME_API_PRESETS: GameApiPreset[] = [
     secretLabel: 'Agent Password',
     secretPlaceholder: 'Store agent login password',
     helperText:
-      'Game Room Agent API — POST /api/agent/login, Bearer JWT, /api/player/insertPlayer (same family as Cash Frenzy).',
+      'Game Room Agent API — POST /api/agent/login + Bearer JWT + /api/player/insertPlayer. Use lowercase agent username. Close other agent logins (web/app) if you see code 410.',
   },
   {
     provider: 'milkyway',
@@ -158,7 +158,8 @@ export const GAME_API_PRESETS: GameApiPreset[] = [
     idPlaceholder: 'e.g. agent01',
     secretLabel: 'Agent Login Password',
     secretPlaceholder: 'Plain agent password (MD5 on login)',
-    helperText: 'OS Terminal API v1.2.6 — /ws/service.ashx (registerUser, queryInfo, recharge, redeem).',
+    helperText:
+      'OS Terminal API v1.2.6 — /ws/service.ashx. Base URL must use port :8033 (not :8833). Whitelist VPS IP 2.25.218.82.',
   },
   {
     provider: 'firekirin',
