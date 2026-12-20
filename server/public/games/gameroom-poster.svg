@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" role="img" aria-label="Game Room 777">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5c0a0a"/>
+      <stop offset="100%" stop-color="#1a0505"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="1280" fill="url(#bg)"/>
+  <circle cx="140" cy="220" r="160" fill="#f59e0b" opacity="0.12"/>
+  <circle cx="600" cy="980" r="200" fill="#ef4444" opacity="0.15"/>
+  <text x="360" y="520" text-anchor="middle" font-family="Arial Black, sans-serif" font-size="72" fill="url(#gold)" stroke="#422006" stroke-width="4">GAME ROOM</text>
+  <text x="360" y="600" text-anchor="middle" font-family="Arial, sans-serif" font-size="42" fill="#fecaca" letter-spacing="8">777</text>
+  <text x="360" y="680" text-anchor="middle" font-family="Arial, sans-serif" font-size="28" fill="#fcd34d">LIVE SLOTS " ARCADE</text>
+</svg>

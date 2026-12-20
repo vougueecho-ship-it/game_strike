@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" role="img" aria-label="Panda Master">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#065f46"/>
+      <stop offset="100%" stop-color="#831843"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="1280" fill="url(#bg)"/>
+  <circle cx="360" cy="380" r="120" fill="#111827"/>
+  <circle cx="320" cy="350" r="22" fill="#fff"/><circle cx="400" cy="350" r="22" fill="#fff"/>
+  <circle cx="325" cy="355" r="10" fill="#111"/><circle cx="405" cy="355" r="10" fill="#111"/>
+  <ellipse cx="360" cy="420" rx="35" ry="22" fill="#f9fafb"/>
+  <text x="360" y="580" text-anchor="middle" font-family="Arial Black, sans-serif" font-size="58" fill="#ecfdf5" stroke="#14532d" stroke-width="3">PANDA MASTER</text>
+  <text x="360" y="650" text-anchor="middle" font-family="Arial, sans-serif" font-size="28" fill="#fbcfe8">FISH TABLES</text>
+</svg>

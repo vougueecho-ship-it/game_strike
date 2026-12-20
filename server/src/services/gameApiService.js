@@ -60,6 +60,8 @@ const AGENT_JWT_PROVIDERS = new Set([
   'mrallinone',
   'noble',
   'vegasroll',
+  'gameroom',
+  'game-room',
 ]);
 
 function usesFastApiProtocol(game) {
@@ -101,18 +103,40 @@ function usesYoloProtocol(game) {
   );
 }
 
+const TERMINAL_ASHX_PROVIDERS = new Set([
+  'firekirin',
+  'fire-kirin',
+  'milkyway',
+  'milky-way',
+  'pandamaster',
+  'panda-master',
+  'orionstars',
+  'orion-star',
+]);
+
 function usesFireKirinProtocol(game) {
   const provider = String(game?.apiConfig?.provider || '').toLowerCase().trim();
   const slug = String(game?.slug || '').toLowerCase();
   const name = String(game?.name || '').toLowerCase();
   const base = String(game?.apiConfig?.baseUrl || '').toLowerCase();
   return (
-    provider === 'firekirin' ||
-    provider === 'fire-kirin' ||
+    TERMINAL_ASHX_PROVIDERS.has(provider) ||
     slug === 'fire-kirin' ||
+    slug === 'milky-way' ||
+    slug === 'panda-master' ||
+    slug === 'orion-stars' ||
     name.includes('fire kirin') ||
     name.includes('firekirin') ||
-    base.includes('firekirin')
+    name.includes('milky way') ||
+    name.includes('milkyway') ||
+    name.includes('panda master') ||
+    name.includes('pandamaster') ||
+    name.includes('orion star') ||
+    name.includes('orionstars') ||
+    base.includes('firekirin') ||
+    base.includes('milkywayapp') ||
+    base.includes('pandamaster') ||
+    base.includes('orionstars')
   );
 }
 
@@ -137,6 +161,11 @@ function usesAgentJwtProtocol(game) {
     slug === 'mr-all-in-one' ||
     slug === 'noble' ||
     slug === 'vegas-roll' ||
+    slug === 'game-room' ||
+    provider === 'gameroom' ||
+    base.includes('gameroom777') ||
+    name.includes('game room') ||
+    name.includes('gameroom') ||
     name.includes('cash frenzy') ||
     name.includes('cash machine') ||
     name.includes('lucky stars') ||

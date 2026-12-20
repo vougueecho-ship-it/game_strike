@@ -49,6 +49,14 @@ export const AGENT_JWT_PRESETS = {
     name: 'Vegas Roll',
     baseUrl: 'https://backend.vegas-roll.com',
   },
+  gameroom: {
+    name: 'Game Room 777',
+    baseUrl: 'https://agentserver.gameroom777.com',
+  },
+  'game-room': {
+    name: 'Game Room 777',
+    baseUrl: 'https://agentserver.gameroom777.com',
+  },
 };
 
 const tokenCache = new Map();

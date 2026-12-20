@@ -7,7 +7,30 @@ import { ipv4Fetch } from '../lib/ipv4Fetch.js';
  * Sign: md5((agentName + time + agentKey).toLowerCase())
  */
 
+/** Terminal API family — FK / Milkyway / Panda Master / Orion Stars (/ws/service.ashx). */
+export const TERMINAL_ASHX_PRESETS = {
+  firekirin: { label: 'Fire Kirin', baseUrl: 'https://firekirin.xyz:8034' },
+  'fire-kirin': { label: 'Fire Kirin', baseUrl: 'https://firekirin.xyz:8034' },
+  milkyway: { label: 'Milky Way', baseUrl: 'https://milkywayapp.xyz:8033' },
+  'milky-way': { label: 'Milky Way', baseUrl: 'https://milkywayapp.xyz:8033' },
+  pandamaster: { label: 'Panda Master', baseUrl: 'https://pandamaster.vip:8034' },
+  'panda-master': { label: 'Panda Master', baseUrl: 'https://pandamaster.vip:8034' },
+  orionstars: { label: 'Orion Stars', baseUrl: 'https://orionstars.vip:8033' },
+  'orion-star': { label: 'Orion Stars', baseUrl: 'https://orionstars.vip:8033' },
+};
+
 const DEFAULT_FK_BASE_URL = 'https://firekirin.xyz:8034';
+
+function resolveTerminalPreset(apiConfig = {}) {
+  const provider = String(apiConfig.provider || '').toLowerCase().trim();
+  if (TERMINAL_ASHX_PRESETS[provider]) return TERMINAL_ASHX_PRESETS[provider];
+  const base = String(apiConfig.baseUrl || '').toLowerCase();
+  if (base.includes('milkywayapp')) return TERMINAL_ASHX_PRESETS.milkyway;
+  if (base.includes('pandamaster')) return TERMINAL_ASHX_PRESETS.pandamaster;
+  if (base.includes('orionstars')) return TERMINAL_ASHX_PRESETS.orionstars;
+  if (base.includes('firekirin')) return TERMINAL_ASHX_PRESETS.firekirin;
+  return TERMINAL_ASHX_PRESETS.firekirin;
+}
 
 // Cache dynamic agentKey per (baseUrl + agentName)
 const sessionCache = new Map();
@@ -35,29 +58,44 @@ export function sanitizeFireKirinAccount(rawAccount) {
 }
 
 function resolveFireKirinConfig(apiConfig = {}) {
+  const preset = resolveTerminalPreset(apiConfig);
+  const provider = String(apiConfig.provider || '').toLowerCase().trim();
+  const isFk =
+    provider === 'firekirin' ||
+    provider === 'fire-kirin' ||
+    String(apiConfig.baseUrl || '').toLowerCase().includes('firekirin');
+
   const baseUrl = (
     apiConfig.baseUrl ||
-    process.env.FIREKIRIN_BASE_URL ||
+    (isFk ? process.env.FIREKIRIN_BASE_URL : '') ||
+    preset.baseUrl ||
     DEFAULT_FK_BASE_URL
   )
     .trim()
     .replace(/\/+$/, '');
   const agentName = String(
-    apiConfig.agentId || apiConfig.agentName || process.env.FIREKIRIN_AGENT_NAME || ''
+    apiConfig.agentId ||
+      apiConfig.agentName ||
+      (isFk ? process.env.FIREKIRIN_AGENT_NAME : '') ||
+      ''
   ).trim();
   const agentPassword = String(
-    apiConfig.apiSecret || apiConfig.apiKey || process.env.FIREKIRIN_AGENT_PASSWORD || ''
+    apiConfig.apiSecret ||
+      apiConfig.apiKey ||
+      (isFk ? process.env.FIREKIRIN_AGENT_PASSWORD : '') ||
+      ''
   ).trim();
+  const label = preset.label;
 
   if (!baseUrl) {
-    throw new Error('Fire Kirin base URL is missing in Admin Panel → Games & APIs.');
+    throw new Error(`${label} base URL is missing in Admin Panel → Games & APIs.`);
   }
   if (!agentName || !agentPassword) {
     throw new Error(
-      'Fire Kirin credentials missing: set Agent Name & Agent Password in Admin Panel → Games & APIs.'
+      `${label} credentials missing: set Agent Name & Agent Password in Admin Panel → Games & APIs.`
     );
   }
-  return { baseUrl, agentName, agentPassword };
+  return { baseUrl, agentName, agentPassword, label };
 }
 
 async function sendFireKirinRaw(baseUrl, action, params = {}) {
@@ -84,7 +122,7 @@ async function sendFireKirinRaw(baseUrl, action, params = {}) {
     });
 
     if (res.status === 403) {
-      throw new Error('Fire Kirin HTTP 403: Server IP may not be whitelisted with Fire Kirin.');
+      throw new Error('Terminal game API HTTP 403: Server IP may not be whitelisted with the game provider.');
     }
 
     const text = await res.text();
@@ -123,7 +161,7 @@ async function sendFireKirinRaw(baseUrl, action, params = {}) {
 }
 
 export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) {
-  const { baseUrl, agentName, agentPassword } = resolveFireKirinConfig(apiConfig);
+  const { baseUrl, agentName, agentPassword, label } = resolveFireKirinConfig(apiConfig);
   const cacheKey = `${baseUrl}::${agentName}::${md5(agentPassword)}`;
   const cached = sessionCache.get(cacheKey);
   if (!forceRefresh && cached && Date.now() - cached.loggedInAt < 10 * 60 * 1000) {
@@ -138,7 +176,7 @@ export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) 
   });
 
   if (!data.agentKey) {
-    throw new Error('Fire Kirin agentLogin did not return agentKey.');
+    throw new Error(`${label} agentLogin did not return agentKey.`);
   }
 
   const session = {

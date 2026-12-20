@@ -2568,6 +2568,14 @@ const DEFAULT_GAME_POSTERS = {
   ultrathunder: '/games/ultra-thunder-poster.jpg',
   'dragon-fury': '/games/dragon-fury-poster.jpg',
   dragonfury: '/games/dragon-fury-poster.jpg',
+  'game-room': '/games/gameroom-poster.svg',
+  gameroom: '/games/gameroom-poster.svg',
+  'milky-way': '/games/milky-way-poster.svg',
+  milkyway: '/games/milky-way-poster.svg',
+  'panda-master': '/games/panda-master-poster.svg',
+  pandamaster: '/games/panda-master-poster.svg',
+  'orion-stars': '/games/orion-stars-poster.svg',
+  orionstars: '/games/orion-stars-poster.svg',
 };
 
 function resolveDefaultGamePoster(slug, name = '', provider = '') {
@@ -2594,6 +2602,10 @@ function resolveDefaultGamePoster(slug, name = '', provider = '') {
   if (combined.includes('all in one') || combined.includes('mrallinone')) return '/games/mr-all-in-one-poster.jpg';
   if (combined.includes('noble')) return '/games/noble-poster.jpg';
   if (combined.includes('vegas roll') || combined.includes('vegasroll')) return '/games/vegas-roll-poster.jpg';
+  if (combined.includes('game room') || combined.includes('gameroom')) return '/games/gameroom-poster.svg';
+  if (combined.includes('milky way') || combined.includes('milkyway')) return '/games/milky-way-poster.svg';
+  if (combined.includes('panda master') || combined.includes('pandamaster')) return '/games/panda-master-poster.svg';
+  if (combined.includes('orion star') || combined.includes('orionstars')) return '/games/orion-stars-poster.svg';
   if (combined.includes('vegas sweep') || combined.includes('vegassweep')) return '/games/vegas-sweep-poster.jpg';
   if (combined.includes('juwa 2') || combined.includes('juwa2')) return '/games/juwa-2-0-poster.jpg';
   if (combined.includes('juwa')) return '/games/juwa-official.png';
