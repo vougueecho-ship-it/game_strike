@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BellRing,
@@ -33,6 +33,7 @@ import { apiFetch, createRealtimeSocket, enableLockScreenPush } from '../service
 import { gamePosterUrl } from '../utils/gamePosterUrl';
 import { prepareGamePosterDataUrl } from '../utils/prepareGamePosterDataUrl';
 import { ChatMessageText } from './ChatMessageText';
+import { PlayerCountryFlag } from './PlayerCountryFlag';
 import {
   GAME_API_PRESETS,
   GENERIC_PROTOCOLS,
@@ -73,6 +74,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
   const [gateways, setGateways] = useState<any[]>([]);
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [accountsSharedIpOnly, setAccountsSharedIpOnly] = useState(false);
   const [playerMessages, setPlayerMessages] = useState<any[]>([]);
   const [replyText, setReplyText] = useState('');
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -840,7 +842,33 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
   }
 
   const selectedPlayer = players.find((p) => p._id === selectedPlayerId);
+  const accountListPlayers = useMemo(() => {
+    if (!accountsSharedIpOnly) return players;
+    return players.filter((p) => Number(p.sharedIpAccountCount || 0) > 1);
+  }, [players, accountsSharedIpOnly]);
   const pendingCount = tickets.filter((t) => t.status === 'Processing').length;
+
+  const playerListFlag = (p: any, size = 16) => (
+    <PlayerCountryFlag code={p.loginCountry} title={p.loginCountryName} size={size} />
+  );
+
+  const playerSharedBadge = (p: any) =>
+    Number(p.sharedIpAccountCount || 0) > 1 ? (
+      <span
+        style={{
+          marginLeft: 6,
+          fontSize: '0.62rem',
+          fontWeight: 800,
+          padding: '1px 5px',
+          borderRadius: 4,
+          background: 'rgba(244,63,94,0.25)',
+          color: '#fda4af',
+        }}
+        title="Multiple accounts on same network"
+      >
+        ×{p.sharedIpAccountCount}
+      </span>
+    ) : null;
 
   const togglePlayerSuspend = async (player: any) => {
     if (!token || !player?._id) return;
@@ -1136,15 +1164,38 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
         {tab === 'accounts' && (
           <div className="admin-inbox-grid">
             <div className="admin-players-col">
-              <div className="sidebar-section-label" style={{ paddingLeft: 8 }}>
-                All accounts ({players.length})
+              <div className="sidebar-section-label" style={{ paddingLeft: 8, paddingRight: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span>
+                    All accounts ({accountsSharedIpOnly ? accountListPlayers.length : players.length})
+                  </span>
+                </div>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    marginTop: 8,
+                    fontSize: '0.72rem',
+                    color: 'var(--text-muted)',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={accountsSharedIpOnly}
+                    onChange={(e) => setAccountsSharedIpOnly(e.target.checked)}
+                  />
+                  Same network (2+)
+                </label>
               </div>
-              {players.length === 0 ? (
+              {accountListPlayers.length === 0 ? (
                 <p style={{ padding: 12, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                  No registered players yet.
+                  {accountsSharedIpOnly ? 'No multi-account networks match.' : 'No registered players yet.'}
                 </p>
               ) : (
-                players.map((p) => (
+                accountListPlayers.map((p) => (
                   <button
                     key={p._id}
                     type="button"
@@ -1154,8 +1205,10 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     <div className="user-avatar-circle">{p.name?.slice(0, 2).toUpperCase()}</div>
                     <div className="thread-meta">
                       <div className="thread-meta-top">
-                        <span className="thread-name">
-                          {p.name}
+                        <span className="thread-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {playerListFlag(p, 14)}
+                          <span className="truncate">{p.name}</span>
+                          {playerSharedBadge(p)}
                           {p.status === 'suspended' && (
                             <span style={{ marginLeft: 6, fontSize: '0.65rem', padding: '1px 5px', borderRadius: 4, background: '#ef4444', color: '#fff' }}>
                               SUSPENDED
@@ -1260,8 +1313,12 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                         </span>
                       </div>
                       <div>
-                        <strong>Registration IP:</strong>{' '}
-                        <span className="mono">{selectedPlayer.registrationIp || '—'}</span>
+                        <strong>Last login country:</strong>{' '}
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          {playerListFlag(selectedPlayer, 18)}
+                          {selectedPlayer.loginCountryName || selectedPlayer.loginCountry || 'Unknown'}
+                        </span>
+                        {playerSharedBadge(selectedPlayer)}
                       </div>
                       <div style={{ color: 'var(--text-muted)', fontSize: '0.78rem', wordBreak: 'break-word' }}>
                         {selectedPlayer.lastUserAgent || 'No user-agent captured yet.'}
@@ -1347,8 +1404,10 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     <div className="user-avatar-circle">{p.name?.slice(0, 2).toUpperCase()}</div>
                     <div className="thread-meta">
                       <div className="thread-meta-top">
-                        <span className="thread-name">
-                          {p.name}
+                        <span className="thread-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {playerListFlag(p, 14)}
+                          <span className="truncate">{p.name}</span>
+                          {playerSharedBadge(p)}
                           {p.status === 'suspended' && (
                             <span style={{ marginLeft: 6, fontSize: '0.65rem', padding: '1px 5px', borderRadius: 4, background: '#ef4444', color: '#fff' }}>
                               SUSPENDED
@@ -1373,7 +1432,11 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
               <>
                 <div className="chat-header">
                   <div>
-                    <div className="chat-header-title">{selectedPlayer.name}</div>
+                    <div className="chat-header-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {playerListFlag(selectedPlayer, 20)}
+                      <span>{selectedPlayer.name}</span>
+                      {playerSharedBadge(selectedPlayer)}
+                    </div>
                     <div className="mono" style={{ fontSize: '0.76rem', color: typingPlayerId === String(selectedPlayer._id) ? '#4ade80' : 'var(--text-muted)' }}>
                       {typingPlayerId === String(selectedPlayer._id)
                         ? 'Player is typing...'

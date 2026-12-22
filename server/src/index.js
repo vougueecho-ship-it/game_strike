@@ -27,6 +27,12 @@ import { rateLimit } from './middleware/rateLimit.js';
 import { Server } from 'socket.io';
 import { db, initDatabase, isMongoConnected } from './db/store.js';
 import {
+  geoPatchForIp,
+  resolvePlayerLoginGeo,
+  effectivePlayerIp,
+  sharedIpCountsForUsers,
+} from './lib/playerGeo.js';
+import {
   getVapidPublicKey,
   initPushService,
   sendPushToUser,
@@ -463,17 +469,20 @@ function gameForAdminResponse(game, revealSecrets = false) {
   return apiConfig ? { ...game, apiConfig } : game;
 }
 
-function sanitizeAdminPlayer(u, allTickets = []) {
+function sanitizeAdminPlayer(u, allTickets = [], geoExtras = {}) {
   const uid = String(u._id);
   const mine = (allTickets || []).filter((t) => String(t.userId) === uid);
   const countType = (type, status) =>
     mine.filter((t) => t.type === type && (!status || t.status === status)).length;
+  const geo = resolvePlayerLoginGeo(u);
   return {
     ...sanitizeUser(u),
     walletBalance: Number(u.walletBalance || 0),
     deviceId: u.deviceId || '',
     deviceFingerprint: u.deviceFingerprint || '',
-    registrationIp: u.registrationIp || '',
+    loginCountry: geoExtras.loginCountry || geo.countryCode || '',
+    loginCountryName: geoExtras.loginCountryName || geo.countryName || '',
+    sharedIpAccountCount: Number(geoExtras.sharedIpAccountCount || 0),
     lastUserAgent: u.lastUserAgent || '',
     lastClientPlatform: u.lastClientPlatform || '',
     lastBrowserLabel: u.lastBrowserLabel || '',
@@ -514,7 +523,6 @@ function sanitizeUser(u) {
     deviceBlockReason: u.deviceBlockReason || '',
     deviceId: u.deviceId || '',
     deviceFingerprint: u.deviceFingerprint || '',
-    registrationIp: u.registrationIp || '',
     tier: u.tier,
     completedDepositsCount: Number(u.completedDepositsCount || 0),
     lastDepositAmount: Number(u.lastDepositAmount || 0),
@@ -534,6 +542,30 @@ function sanitizeUser(u) {
       ? new Date(u.createdAt).toLocaleDateString()
       : new Date().toLocaleDateString(),
   };
+}
+
+function mapPlayersForAdmin(rawPlayers, tickets) {
+  const ipCounts = sharedIpCountsForUsers(rawPlayers);
+  const backfills = [];
+  const mapped = (rawPlayers || []).map((p) => {
+    const ip = effectivePlayerIp(p);
+    const geo = resolvePlayerLoginGeo(p);
+    if (ip && !String(p.lastLoginCountry || '').trim() && geo.countryCode) {
+      backfills.push(
+        db.updateUser(p._id, {
+          lastLoginCountry: geo.countryCode,
+          lastLoginCountryName: geo.countryName,
+        })
+      );
+    }
+    return sanitizeAdminPlayer(p, tickets, {
+      loginCountry: geo.countryCode,
+      loginCountryName: geo.countryName,
+      sharedIpAccountCount: ip ? ipCounts.get(ip) || 1 : 0,
+    });
+  });
+  if (backfills.length) void Promise.all(backfills).catch(() => {});
+  return mapped;
 }
 
 // =========================================================
@@ -745,6 +777,7 @@ app.post('/api/auth/register', authRateLimit, async (req, res) => {
     }
 
     const handle = name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'player';
+    const signupGeo = geoPatchForIp(clientIp, { registration: true });
     const user = await db.createUser({
       playerCode: `GS-${Math.floor(10000 + Math.random() * 90000)}`,
       name: name.trim(),
@@ -757,6 +790,7 @@ app.post('/api/auth/register', authRateLimit, async (req, res) => {
       deviceId: String(deviceId || clientMeta.deviceId || '').trim(),
       deviceFingerprint: String(deviceFingerprint || clientMeta.deviceFingerprint || '').trim(),
       registrationIp: clientIp,
+      ...signupGeo,
       referredBy: String(referredBy || '').trim().toUpperCase(),
     });
     await touchClientMeta(user._id, {
@@ -833,6 +867,8 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
 
     const ok = await bcrypt.compare(password || '', user.passwordHash);
     if (!ok) return res.status(401).json({ error: 'Incorrect password.' });
+
+    await db.updateUser(user._id, geoPatchForIp(clientIp));
 
     await touchClientMeta(user._id, {
       ...clientMeta,
@@ -2288,7 +2324,7 @@ app.get('/api/admin/overview', requireAdmin, async (req, res) => {
     taptapupConnected: Boolean(
       process.env.TAPTAPUP_MERCHANT_ID && process.env.TAPTAPUP_SHARED_SECRET
     ),
-    players: players.map((p) => sanitizeAdminPlayer(p, tickets)),
+    players: mapPlayersForAdmin(players, tickets),
     tickets,
     games: games.map((g) =>
       gameForAdminResponse({ ...g, imageUrl: normalizeGameImageUrl(g.imageUrl) }, revealSecrets)
@@ -2302,8 +2338,8 @@ app.get('/api/admin/players/:userId/profile', requireAdmin, async (req, res) => 
   try {
     const player = await db.findUserById(req.params.userId);
     if (!player) return res.status(404).json({ error: 'Player not found' });
-    const tickets = await db.listTickets(req.params.userId);
-    res.json({ player: sanitizeAdminPlayer(player, tickets) });
+    const tickets = await db.listTickets();
+    res.json({ player: mapPlayersForAdmin([player], tickets)[0] });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
