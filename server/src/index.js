@@ -31,6 +31,8 @@ import {
   resolvePlayerLoginGeo,
   effectivePlayerIp,
   sharedIpCountsForUsers,
+  clientIpFromRequest,
+  geoBackfillPatchForUser,
 } from './lib/playerGeo.js';
 import {
   getVapidPublicKey,
@@ -108,6 +110,7 @@ function buildCorsOrigins() {
 const CORS_ORIGINS = buildCorsOrigins();
 
 const app = express();
+app.set('trust proxy', true);
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
@@ -550,13 +553,9 @@ function mapPlayersForAdmin(rawPlayers, tickets) {
   const mapped = (rawPlayers || []).map((p) => {
     const ip = effectivePlayerIp(p);
     const geo = resolvePlayerLoginGeo(p);
-    if (ip && !String(p.lastLoginCountry || '').trim() && geo.countryCode) {
-      backfills.push(
-        db.updateUser(p._id, {
-          lastLoginCountry: geo.countryCode,
-          lastLoginCountryName: geo.countryName,
-        })
-      );
+    const patch = geoBackfillPatchForUser(p);
+    if (patch) {
+      backfills.push(db.updateUser(p._id, patch));
     }
     return sanitizeAdminPlayer(p, tickets, {
       loginCountry: geo.countryCode,
@@ -744,7 +743,7 @@ app.post('/api/auth/register', authRateLimit, async (req, res) => {
   try {
     const { name, contact, password, otp, referredBy = '', deviceId = '', deviceFingerprint = '' } = req.body;
     const clientMeta = normalizeClientMeta(req.body);
-    const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || '';
+    const clientIp = clientIpFromRequest(req);
 
     const isBlocked = await db.isDeviceBlocked({
       deviceId: deviceId || clientMeta.deviceId,
@@ -842,7 +841,7 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
   try {
     const { contact, password, deviceId = '', deviceFingerprint = '' } = req.body;
     const clientMeta = normalizeClientMeta(req.body);
-    const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || '';
+    const clientIp = clientIpFromRequest(req);
 
     // Check device blacklist (Winning Heaven Device Block)
     const isBlocked = await db.isDeviceBlocked({
@@ -1319,7 +1318,7 @@ async function replyAsSupport(user, saved) {
 app.post('/api/device/check', async (req, res) => {
   try {
     const meta = normalizeClientMeta(req.body);
-    const clientIp = req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim() || req.ip || '';
+    const clientIp = clientIpFromRequest(req);
     const block = await db.findDeviceBlock({
       deviceId: meta.deviceId,
       deviceFingerprint: meta.deviceFingerprint,
