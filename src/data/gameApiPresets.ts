@@ -177,7 +177,8 @@ export const GAME_API_PRESETS: GameApiPreset[] = [
     idPlaceholder: 'e.g. agent01',
     secretLabel: 'Agent Login Password',
     secretPlaceholder: 'Plain agent password (auto-hashed to MD5 on login)',
-    helperText: 'Fire Kirin FK Game API (/ws/service.ashx). Logs in with agentName + MD5(password) to obtain dynamic agentKey.',
+    helperText:
+      'FK Game API 260828 — POST https://firekirin.xyz:8034/ws/service.ashx (agentLogin → signed registerUser/recharge/redeem/queryInfo). Agent password is plain text here (MD5 on login). Whitelist your VPS IP with the vendor if you get HTTP 403.',
   },
   {
     provider: 'cashfrenzy',

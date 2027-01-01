@@ -2697,6 +2697,12 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
       String(body.name || '')
         .toLowerCase()
         .includes('vegas sweep');
+    const isFireKirin =
+      slug === 'fire-kirin' ||
+      String(body.apiConfig?.provider || '').toLowerCase() === 'firekirin' ||
+      String(body.name || '')
+        .toLowerCase()
+        .includes('fire kirin');
     if (body.apiConfig) {
       body.apiConfig = await preserveMaskedGameApiSecrets(slug, body.apiConfig);
       const grProvider = String(body.apiConfig.provider || '').toLowerCase();
@@ -2705,6 +2711,27 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
         if (body.apiConfig.agentId) {
           body.apiConfig.agentId = String(body.apiConfig.agentId).toLowerCase().trim();
         }
+      }
+    }
+    if (isFireKirin) {
+      body.apiConfig = { ...(body.apiConfig || {}), provider: 'firekirin' };
+      const secret =
+        body.apiConfig.apiSecret ||
+        body.apiConfig.apiKey ||
+        process.env.FIREKIRIN_AGENT_PASSWORD ||
+        '';
+      if (secret && secret !== SECRET_MASK) body.apiConfig.apiSecret = secret;
+      const agent = body.apiConfig.agentId || process.env.FIREKIRIN_AGENT_NAME || '';
+      const base =
+        body.apiConfig.baseUrl ||
+        process.env.FIREKIRIN_BASE_URL ||
+        'https://firekirin.xyz:8034';
+      body.apiConfig.agentId = String(agent).trim();
+      body.apiConfig.baseUrl = String(base).replace(/\/$/, '');
+      if (body.apiConfig.isConnected !== false) {
+        body.apiConfig.isConnected = Boolean(
+          body.apiConfig.baseUrl && body.apiConfig.agentId && secret
+        );
       }
     }
     if (isVegas) {
@@ -2825,7 +2852,19 @@ app.post('/api/admin/games/test-connection', requireAdmin, async (req, res) => {
       apiConfig = await preserveMaskedGameApiSecrets(slug, apiConfig);
     }
     const data = await getGameAgentBalance({ slug, name, apiConfig });
-    res.json({ ok: true, game: name || slug, ...data });
+    const extra = {};
+    const fkProvider = String(apiConfig.provider || '').toLowerCase();
+    if (slug === 'fire-kirin' || fkProvider === 'firekirin') {
+      try {
+        const { fireKirinGetGameList } = await import('./services/fireKirinService.js');
+        const gl = await fireKirinGetGameList(apiConfig);
+        extra.fkGameCount = gl.count;
+        extra.protocol = 'FireKirin FK API 260828';
+      } catch {
+        extra.protocol = 'FireKirin FK API 260828';
+      }
+    }
+    res.json({ ok: true, game: name || slug, ...data, ...extra });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }

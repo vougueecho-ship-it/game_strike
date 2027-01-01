@@ -238,7 +238,7 @@ async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 
     ...apiConfig,
     _terminalTimeMs: retry === 1,
   };
-  const session = await fireKirinAgentLogin(cfg, true);
+  const session = await fireKirinAgentLogin(cfg, retry > 0);
   const label = session.label || resolveTerminalPreset(apiConfig).label;
   const time = nextTimestamp(cfg, Boolean(cfg._terminalTimeMs));
   const sign = md5(
@@ -278,14 +278,21 @@ async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 
 export async function fireKirinAddUser({ account, loginPwd }, apiConfig = {}) {
   const cleanAccount = sanitizeFireKirinAccount(account);
   const pwd = String(loginPwd || '123456');
-  await callFireKirinSigned(
-    'registerUser',
-    {
-      account: cleanAccount,
-      passwd: md5(pwd),
-    },
-    apiConfig
-  );
+  try {
+    await callFireKirinSigned(
+      'registerUser',
+      {
+        account: cleanAccount,
+        passwd: md5(pwd),
+      },
+      apiConfig
+    );
+  } catch (err) {
+    const msg = String(err.message || '').toLowerCase();
+    if (!msg.includes('exist') && !msg.includes('duplicate') && !msg.includes('already')) {
+      throw err;
+    }
+  }
   return {
     accountName: cleanAccount,
     userId: cleanAccount,
@@ -310,9 +317,15 @@ export async function fireKirinGetAgentBalance(apiConfig = {}) {
   return { agentBalance: session.balance };
 }
 
+function fkDollarAmount(amount) {
+  const n = Number(amount);
+  if (!Number.isFinite(n) || n <= 0) return 1;
+  return Math.max(1, Math.ceil(n));
+}
+
 export async function fireKirinRecharge({ userIdOrAccount, amount }, apiConfig = {}) {
   const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount);
-  const intAmount = Math.max(1, Math.round(Number(amount)));
+  const intAmount = fkDollarAmount(amount);
   const res = await callFireKirinSigned(
     'recharge',
     { account: cleanAccount, amount: intAmount },
@@ -323,7 +336,7 @@ export async function fireKirinRecharge({ userIdOrAccount, amount }, apiConfig =
 
 export async function fireKirinWithdraw({ userIdOrAccount, amount }, apiConfig = {}) {
   const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount);
-  const intAmount = Math.max(1, Math.round(Number(amount)));
+  const intAmount = fkDollarAmount(amount);
   const res = await callFireKirinSigned(
     'redeem',
     { account: cleanAccount, amount: intAmount },
@@ -339,13 +352,22 @@ export async function fireKirinResetPassword({ userIdOrAccount, newPassword }, a
     throw new Error('New password must be at least 6 characters.');
   }
   // Administrator override mode: omit old passwd per FK doc
+  const passwdNew = md5(pwd);
   await callFireKirinSigned(
     'changePasswd',
     {
       account: cleanAccount,
-      passwdNew: md5(pwd),
+      passwdnew: passwdNew,
+      passwdNew,
     },
     apiConfig
   );
   return { userId: cleanAccount, reset: true };
+}
+
+export async function fireKirinGetGameList(apiConfig = {}) {
+  const res = await callFireKirinSigned('getgamelist', {}, apiConfig);
+  const raw = res.data ?? res.Data ?? res.list ?? [];
+  const list = Array.isArray(raw) ? raw : [];
+  return { games: list, count: list.length };
 }

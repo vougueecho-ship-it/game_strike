@@ -85,6 +85,33 @@ const SEED_GAMES = [
     },
   },
   {
+    slug: 'fire-kirin',
+    name: 'Fire Kirin',
+    tag: 'Official API',
+    category: 'Fish Tables',
+    platforms: ['iOS', 'Android', 'Web'],
+    minDeposit: 5,
+    playersOnline: 0,
+    accentFrom: '#EA580C',
+    accentTo: '#06B6D4',
+    initials: 'FK',
+    imageUrl: '/games/fire-kirin-poster.jpg',
+    downloadUrl: 'https://play.firekirin.xyz',
+    enabled: true,
+    apiConfig: {
+      provider: 'firekirin',
+      baseUrl: process.env.FIREKIRIN_BASE_URL || 'https://firekirin.xyz:8034',
+      apiKey: '',
+      apiSecret: '',
+      agentId: process.env.FIREKIRIN_AGENT_NAME || '',
+      isConnected: Boolean(
+        (process.env.FIREKIRIN_BASE_URL || 'https://firekirin.xyz:8034') &&
+          process.env.FIREKIRIN_AGENT_NAME &&
+          process.env.FIREKIRIN_AGENT_PASSWORD
+      ),
+    },
+  },
+  {
     slug: 'vegas-sweep',
     name: 'Vegas Sweep',
     tag: 'Official API',
@@ -581,6 +608,7 @@ async function seedInitialData() {
     await migrateLegacyCashTapGateways();
     await ensureIndividualTapTapUpGateways();
     await ensureVegasSweepGameConfig();
+    await ensureFireKirinGameConfig();
     return;
   }
   throw new Error('MongoDB is required. Local JSON storage is disabled.');
@@ -612,6 +640,36 @@ async function ensureVegasSweepGameConfig() {
 
   if (Object.keys(patch).length) {
     await Game.updateOne({ slug: 'vegas-sweep' }, { $set: patch });
+  }
+}
+
+/** Upsert Fire Kirin (FK Game API 260828) and sync credentials from server/.env when set. */
+async function ensureFireKirinGameConfig() {
+  if (!useMongo) return;
+
+  const seed = SEED_GAMES.find((g) => g.slug === 'fire-kirin');
+  if (!seed) return;
+
+  await Game.updateOne({ slug: 'fire-kirin' }, { $setOnInsert: seed }, { upsert: true });
+
+  const base =
+    (process.env.FIREKIRIN_BASE_URL || 'https://firekirin.xyz:8034').trim();
+  const agent = (process.env.FIREKIRIN_AGENT_NAME || '').trim();
+  const secret = (process.env.FIREKIRIN_AGENT_PASSWORD || '').trim();
+  const download = (process.env.FIREKIRIN_DOWNLOAD_URL || 'https://play.firekirin.xyz').trim();
+
+  const patch = { 'apiConfig.provider': 'firekirin' };
+  if (base) patch['apiConfig.baseUrl'] = base.replace(/\/$/, '');
+  if (agent) patch['apiConfig.agentId'] = agent;
+  if (secret) patch['apiConfig.apiSecret'] = secret;
+  if (download) patch.downloadUrl = download;
+  if (base && agent && secret) {
+    patch['apiConfig.isConnected'] = true;
+    patch.enabled = true;
+  }
+
+  if (Object.keys(patch).length) {
+    await Game.updateOne({ slug: 'fire-kirin' }, { $set: patch });
   }
 }
 
