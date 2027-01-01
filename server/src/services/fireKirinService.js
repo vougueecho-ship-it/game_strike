@@ -1,15 +1,25 @@
 import crypto from 'crypto';
 import { ipv4Fetch } from '../lib/ipv4Fetch.js';
 
-function vpsWhitelistHint() {
+function vpsWhitelistHint(label, baseUrl) {
   const ip = String(process.env.VPS_PUBLIC_IP || '2.25.218.82').trim();
-  return `Ask Fire Kirin support to whitelist your server IPv4 (${ip}) for outbound HTTPS to firekirin.xyz port 8034. Until then connections will time out (not a wrong password).`;
+  let host = 'API host';
+  let port = '8034';
+  try {
+    const u = new URL(baseUrl);
+    host = u.hostname;
+    port = u.port || (u.protocol === 'https:' ? '443' : '80');
+  } catch {
+    // keep defaults
+  }
+  return `Ask ${label} support to whitelist your server IPv4 (${ip}) for outbound HTTPS to ${host} port ${port}. Until then connections may time out (not a wrong password).`;
 }
 
 /**
- * Fire Kirin Game API Service (FK Game API Ver=2026.07.28 / 260828)
- * Protocol: POST /ws/service.ashx?action=<action> (application/x-www-form-urlencoded)
- * Sign: md5((agentName + time + agentKey).toLowerCase())
+ * Terminal .ashx game APIs (separate vendors, same wire protocol):
+ * - Fire Kirin FK Game API 260828 → firekirin.xyz:8034
+ * - Panda Master PM Game API v1.0 → pandamaster.vip:8034
+ * POST /ws/service.ashx?action=… Sign: md5((agentName + time + agentKey).toLowerCase())
  */
 
 /** Terminal API family — FK / Milkyway / Panda Master / Orion Stars (/ws/service.ashx). */
@@ -24,17 +34,41 @@ export const TERMINAL_ASHX_PRESETS = {
   'orion-star': { label: 'Orion Stars', baseUrl: 'https://orionstars.vip:8033' },
 };
 
-const DEFAULT_FK_BASE_URL = 'https://firekirin.xyz:8034';
+const TERMINAL_ENV_PREFIX = {
+  firekirin: 'FIREKIRIN',
+  pandamaster: 'PANDAMASTER',
+  milkyway: 'MILKYWAY',
+  orionstars: 'ORIONSTARS',
+};
+
+export function detectTerminalVendor(apiConfig = {}) {
+  const provider = String(apiConfig.provider || '').toLowerCase().trim();
+  const base = String(apiConfig.baseUrl || '').toLowerCase();
+  if (['firekirin', 'fire-kirin'].includes(provider) || base.includes('firekirin')) return 'firekirin';
+  if (['pandamaster', 'panda-master'].includes(provider) || base.includes('pandamaster')) {
+    return 'pandamaster';
+  }
+  if (['milkyway', 'milky-way'].includes(provider) || base.includes('milkywayapp')) return 'milkyway';
+  if (['orionstars', 'orion-star'].includes(provider) || base.includes('orionstars')) {
+    return 'orionstars';
+  }
+  return '';
+}
 
 function resolveTerminalPreset(apiConfig = {}) {
   const provider = String(apiConfig.provider || '').toLowerCase().trim();
   if (TERMINAL_ASHX_PRESETS[provider]) return TERMINAL_ASHX_PRESETS[provider];
+  const vendor = detectTerminalVendor(apiConfig);
+  if (vendor === 'firekirin') return TERMINAL_ASHX_PRESETS.firekirin;
+  if (vendor === 'pandamaster') return TERMINAL_ASHX_PRESETS.pandamaster;
+  if (vendor === 'milkyway') return TERMINAL_ASHX_PRESETS.milkyway;
+  if (vendor === 'orionstars') return TERMINAL_ASHX_PRESETS.orionstars;
   const base = String(apiConfig.baseUrl || '').toLowerCase();
   if (base.includes('milkywayapp')) return TERMINAL_ASHX_PRESETS.milkyway;
   if (base.includes('pandamaster')) return TERMINAL_ASHX_PRESETS.pandamaster;
   if (base.includes('orionstars')) return TERMINAL_ASHX_PRESETS.orionstars;
   if (base.includes('firekirin')) return TERMINAL_ASHX_PRESETS.firekirin;
-  return TERMINAL_ASHX_PRESETS.firekirin;
+  return { label: 'Terminal Game API', baseUrl: '' };
 }
 
 // Cache dynamic agentKey per (baseUrl + agentName)
@@ -67,10 +101,12 @@ function normalizeTerminalBaseUrl(baseUrl = '', provider = '') {
   return url;
 }
 
-export function sanitizeFireKirinAccount(rawAccount) {
+export function sanitizeFireKirinAccount(rawAccount, apiConfig = {}) {
+  const vendor = detectTerminalVendor(apiConfig);
+  const padPrefix = vendor === 'pandamaster' ? 'pm' : vendor === 'firekirin' ? 'fk' : 'gs';
   let clean = String(rawAccount || '').replace(/[^a-zA-Z0-9_]/g, '');
   if (clean.length < 6) {
-    clean = `fk_${clean}`.padEnd(6, '0');
+    clean = `${padPrefix}_${clean}`.padEnd(6, '0');
   }
   return clean.slice(0, 32);
 }
@@ -78,33 +114,21 @@ export function sanitizeFireKirinAccount(rawAccount) {
 function resolveFireKirinConfig(apiConfig = {}) {
   const preset = resolveTerminalPreset(apiConfig);
   const provider = String(apiConfig.provider || '').toLowerCase().trim();
-  const isFk =
-    provider === 'firekirin' ||
-    provider === 'fire-kirin' ||
-    String(apiConfig.baseUrl || '').toLowerCase().includes('firekirin');
+  const vendor = detectTerminalVendor(apiConfig);
+  const envPrefix = TERMINAL_ENV_PREFIX[vendor] || '';
+  const envBase = envPrefix ? String(process.env[`${envPrefix}_BASE_URL`] || '').trim() : '';
+  const envAgent = envPrefix ? String(process.env[`${envPrefix}_AGENT_NAME`] || '').trim() : '';
+  const envSecret = envPrefix
+    ? String(process.env[`${envPrefix}_AGENT_PASSWORD`] || '').trim()
+    : '';
 
   const baseUrl = normalizeTerminalBaseUrl(
-    (
-      apiConfig.baseUrl ||
-      (isFk ? process.env.FIREKIRIN_BASE_URL : '') ||
-      preset.baseUrl ||
-      DEFAULT_FK_BASE_URL
-    )
-      .trim()
-      .replace(/\/+$/, ''),
+    (apiConfig.baseUrl || envBase || preset.baseUrl || '').trim().replace(/\/+$/, ''),
     provider
   );
-  const agentName = String(
-    apiConfig.agentId ||
-      apiConfig.agentName ||
-      (isFk ? process.env.FIREKIRIN_AGENT_NAME : '') ||
-      ''
-  ).trim();
+  const agentName = String(apiConfig.agentId || apiConfig.agentName || envAgent || '').trim();
   const agentPassword = String(
-    apiConfig.apiSecret ||
-      apiConfig.apiKey ||
-      (isFk ? process.env.FIREKIRIN_AGENT_PASSWORD : '') ||
-      ''
+    apiConfig.apiSecret || apiConfig.apiKey || envSecret || ''
   ).trim();
   const label = preset.label;
 
@@ -116,7 +140,7 @@ function resolveFireKirinConfig(apiConfig = {}) {
       `${label} credentials missing: set Agent Name & Agent Password in Admin Panel → Games & APIs.`
     );
   }
-  return { baseUrl, agentName, agentPassword, label };
+  return { baseUrl, agentName, agentPassword, label, vendor };
 }
 
 async function sendFireKirinRawOnce(url, body, label) {
@@ -128,7 +152,7 @@ async function sendFireKirinRawOnce(url, body, label) {
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         Accept: 'application/json',
-        'User-Agent': 'GameStrike-FK-Client/1.0',
+        'User-Agent': 'GameStrike-Terminal-API/1.0',
       },
       body,
       signal: controller.signal,
@@ -162,7 +186,7 @@ async function sendFireKirinRawOnce(url, body, label) {
   }
 }
 
-async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal Game API') {
+async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal Game API', vendor = '') {
   const formParams = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null) {
@@ -177,7 +201,8 @@ async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal 
     return await sendFireKirinRawOnce(urlBody, body, label);
   } catch (err) {
     const status = Number(err.httpStatus || 0);
-    const isPanda = String(baseUrl).toLowerCase().includes('pandamaster');
+    const isPanda =
+      vendor === 'pandamaster' || String(baseUrl).toLowerCase().includes('pandamaster');
     if (isPanda && (status === 502 || status === 504 || status === 0)) {
       try {
         return await sendFireKirinRawOnce(urlQuery, body, label);
@@ -192,7 +217,7 @@ async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal 
       causeCode === 'UND_ERR_CONNECT_TIMEOUT' ||
       causeCode === 'ETIMEDOUT'
     ) {
-      throw new Error(`${label} connection timed out (${baseUrl}). ${vpsWhitelistHint()}`);
+      throw new Error(`${label} connection timed out (${baseUrl}). ${vpsWhitelistHint(label, baseUrl)}`);
     }
     if (causeCode || causeMsg) {
       throw new Error(`${label} network error (${causeCode || causeMsg}) on ${baseUrl}`);
@@ -202,7 +227,7 @@ async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal 
 }
 
 export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) {
-  const { baseUrl, agentName, agentPassword, label } = resolveFireKirinConfig(apiConfig);
+  const { baseUrl, agentName, agentPassword, label, vendor } = resolveFireKirinConfig(apiConfig);
   const cacheKey = `${baseUrl}::${agentName}::${md5(agentPassword)}`;
   const cached = sessionCache.get(cacheKey);
   const shortCache = 45 * 1000;
@@ -220,7 +245,8 @@ export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) 
       agentPasswd: md5(agentPassword),
       time,
     },
-    label
+    label,
+    vendor
   );
 
   if (!data.agentKey) {
@@ -233,7 +259,7 @@ export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) 
     loggedInAt: Date.now(),
   };
   sessionCache.set(cacheKey, session);
-  return { ...session, baseUrl, agentName, label };
+  return { ...session, baseUrl, agentName, label, vendor };
 }
 
 async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 0) {
@@ -248,6 +274,7 @@ async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 
     `${session.agentName.toLowerCase()}${String(time)}${session.agentKey.toLowerCase()}`
   );
 
+  const vendor = session.vendor || detectTerminalVendor(apiConfig);
   try {
     return await sendFireKirinRaw(
       session.baseUrl,
@@ -258,7 +285,8 @@ async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 
         time,
         sign,
       },
-      label
+      label,
+      vendor
     );
   } catch (err) {
     const msg = String(err.message || '').toLowerCase();
@@ -279,7 +307,7 @@ async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 
 }
 
 export async function fireKirinAddUser({ account, loginPwd }, apiConfig = {}) {
-  const cleanAccount = sanitizeFireKirinAccount(account);
+  const cleanAccount = sanitizeFireKirinAccount(account, apiConfig);
   const pwd = String(loginPwd || '123456');
   try {
     await callFireKirinSigned(
@@ -304,7 +332,7 @@ export async function fireKirinAddUser({ account, loginPwd }, apiConfig = {}) {
 }
 
 export async function fireKirinGetPlayerBalance(userIdOrAccount, apiConfig = {}) {
-  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount);
+  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount, apiConfig);
   const res = await callFireKirinSigned('queryInfo', { account: cleanAccount }, apiConfig);
   return {
     userId: cleanAccount,
@@ -327,7 +355,7 @@ function fkDollarAmount(amount) {
 }
 
 export async function fireKirinRecharge({ userIdOrAccount, amount }, apiConfig = {}) {
-  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount);
+  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount, apiConfig);
   const intAmount = fkDollarAmount(amount);
   const res = await callFireKirinSigned(
     'recharge',
@@ -338,7 +366,7 @@ export async function fireKirinRecharge({ userIdOrAccount, amount }, apiConfig =
 }
 
 export async function fireKirinWithdraw({ userIdOrAccount, amount }, apiConfig = {}) {
-  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount);
+  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount, apiConfig);
   const intAmount = fkDollarAmount(amount);
   const res = await callFireKirinSigned(
     'redeem',
@@ -349,7 +377,7 @@ export async function fireKirinWithdraw({ userIdOrAccount, amount }, apiConfig =
 }
 
 export async function fireKirinResetPassword({ userIdOrAccount, newPassword }, apiConfig = {}) {
-  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount);
+  const cleanAccount = sanitizeFireKirinAccount(userIdOrAccount, apiConfig);
   const pwd = String(newPassword || '');
   if (pwd.length < 6) {
     throw new Error('New password must be at least 6 characters.');

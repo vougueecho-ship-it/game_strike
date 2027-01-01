@@ -140,7 +140,8 @@ export const GAME_API_PRESETS: GameApiPreset[] = [
     idPlaceholder: 'e.g. agent01',
     secretLabel: 'Agent Login Password',
     secretPlaceholder: 'Plain agent password (MD5 on login)',
-    helperText: 'PM Game API — /ws/service.ashx terminal protocol (same as Milky Way / Fire Kirin family).',
+    helperText:
+      'PM Game API v1.0 (2026/12/2) — POST https://pandamaster.vip:8034/ws/service.ashx. Uses its own agent login (not Fire Kirin). Whitelist VPS IP with Panda Master vendor separately from Fire Kirin.',
   },
   {
     provider: 'orionstars',
@@ -406,14 +407,14 @@ export const GENERIC_PROTOCOLS: Array<{
   },
   {
     provider: 'firekirin',
-    label: 'Generic Terminal .ashx Protocol (MW / Panda / Orion / FK)',
+    label: 'Generic Terminal .ashx Protocol (MW / Orion — not FK/PM)',
     authMode: 'firekirin',
     idLabel: 'Agent Name (Store Username)',
     idPlaceholder: 'e.g. agent01',
     secretLabel: 'Agent Login Password',
     secretPlaceholder: 'Plain agent password',
     helperText:
-      'Milky Way, Panda Master, Orion Stars, Fire Kirin — POST /ws/service.ashx with agentLogin + signed registerUser/recharge.',
+      'Milky Way / Orion only — use dedicated Fire Kirin or Panda Master presets for those vendors (separate agents & whitelists).',
   },
   {
     provider: 'external-md5',

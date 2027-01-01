@@ -2703,6 +2703,12 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
       String(body.name || '')
         .toLowerCase()
         .includes('fire kirin');
+    const isPandaMaster =
+      slug === 'panda-master' ||
+      String(body.apiConfig?.provider || '').toLowerCase() === 'pandamaster' ||
+      String(body.name || '')
+        .toLowerCase()
+        .includes('panda master');
     if (body.apiConfig) {
       body.apiConfig = await preserveMaskedGameApiSecrets(slug, body.apiConfig);
       const grProvider = String(body.apiConfig.provider || '').toLowerCase();
@@ -2711,6 +2717,27 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
         if (body.apiConfig.agentId) {
           body.apiConfig.agentId = String(body.apiConfig.agentId).toLowerCase().trim();
         }
+      }
+    }
+    if (isPandaMaster) {
+      body.apiConfig = { ...(body.apiConfig || {}), provider: 'pandamaster' };
+      const secret =
+        body.apiConfig.apiSecret ||
+        body.apiConfig.apiKey ||
+        process.env.PANDAMASTER_AGENT_PASSWORD ||
+        '';
+      if (secret && secret !== SECRET_MASK) body.apiConfig.apiSecret = secret;
+      const agent = body.apiConfig.agentId || process.env.PANDAMASTER_AGENT_NAME || '';
+      const base =
+        body.apiConfig.baseUrl ||
+        process.env.PANDAMASTER_BASE_URL ||
+        'https://pandamaster.vip:8034';
+      body.apiConfig.agentId = String(agent).trim();
+      body.apiConfig.baseUrl = String(base).replace(/\/$/, '');
+      if (body.apiConfig.isConnected !== false) {
+        body.apiConfig.isConnected = Boolean(
+          body.apiConfig.baseUrl && body.apiConfig.agentId && secret
+        );
       }
     }
     if (isFireKirin) {
@@ -2853,15 +2880,25 @@ app.post('/api/admin/games/test-connection', requireAdmin, async (req, res) => {
     }
     const data = await getGameAgentBalance({ slug, name, apiConfig });
     const extra = {};
-    const fkProvider = String(apiConfig.provider || '').toLowerCase();
-    if (slug === 'fire-kirin' || fkProvider === 'firekirin') {
+    const terminalProvider = String(apiConfig.provider || '').toLowerCase();
+    if (slug === 'fire-kirin' || terminalProvider === 'firekirin') {
       try {
         const { fireKirinGetGameList } = await import('./services/fireKirinService.js');
         const gl = await fireKirinGetGameList(apiConfig);
-        extra.fkGameCount = gl.count;
+        extra.terminalGameCount = gl.count;
         extra.protocol = 'FireKirin FK API 260828';
       } catch {
         extra.protocol = 'FireKirin FK API 260828';
+      }
+    }
+    if (slug === 'panda-master' || terminalProvider === 'pandamaster') {
+      try {
+        const { fireKirinGetGameList } = await import('./services/fireKirinService.js');
+        const gl = await fireKirinGetGameList(apiConfig);
+        extra.terminalGameCount = gl.count;
+        extra.protocol = 'Panda Master PM Game API v1.0';
+      } catch {
+        extra.protocol = 'Panda Master PM Game API v1.0';
       }
     }
     res.json({ ok: true, game: name || slug, ...data, ...extra });

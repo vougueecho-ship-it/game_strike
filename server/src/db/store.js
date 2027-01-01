@@ -85,6 +85,33 @@ const SEED_GAMES = [
     },
   },
   {
+    slug: 'panda-master',
+    name: 'Panda Master',
+    tag: 'Official API',
+    category: 'Fish Tables',
+    platforms: ['iOS', 'Android', 'Web'],
+    minDeposit: 5,
+    playersOnline: 0,
+    accentFrom: '#166534',
+    accentTo: '#F472B6',
+    initials: 'PM',
+    imageUrl: '/games/panda-master-poster.svg',
+    downloadUrl: process.env.PANDAMASTER_DOWNLOAD_URL || 'https://pandamaster.vip',
+    enabled: true,
+    apiConfig: {
+      provider: 'pandamaster',
+      baseUrl: process.env.PANDAMASTER_BASE_URL || 'https://pandamaster.vip:8034',
+      apiKey: '',
+      apiSecret: '',
+      agentId: process.env.PANDAMASTER_AGENT_NAME || '',
+      isConnected: Boolean(
+        (process.env.PANDAMASTER_BASE_URL || 'https://pandamaster.vip:8034') &&
+          process.env.PANDAMASTER_AGENT_NAME &&
+          process.env.PANDAMASTER_AGENT_PASSWORD
+      ),
+    },
+  },
+  {
     slug: 'fire-kirin',
     name: 'Fire Kirin',
     tag: 'Official API',
@@ -609,6 +636,7 @@ async function seedInitialData() {
     await ensureIndividualTapTapUpGateways();
     await ensureVegasSweepGameConfig();
     await ensureFireKirinGameConfig();
+    await ensurePandaMasterGameConfig();
     return;
   }
   throw new Error('MongoDB is required. Local JSON storage is disabled.');
@@ -670,6 +698,36 @@ async function ensureFireKirinGameConfig() {
 
   if (Object.keys(patch).length) {
     await Game.updateOne({ slug: 'fire-kirin' }, { $set: patch });
+  }
+}
+
+/** Upsert Panda Master (PM Game API v1.0) — separate credentials/host from Fire Kirin. */
+async function ensurePandaMasterGameConfig() {
+  if (!useMongo) return;
+
+  const seed = SEED_GAMES.find((g) => g.slug === 'panda-master');
+  if (!seed) return;
+
+  await Game.updateOne({ slug: 'panda-master' }, { $setOnInsert: seed }, { upsert: true });
+
+  const base = (process.env.PANDAMASTER_BASE_URL || 'https://pandamaster.vip:8034').trim();
+  const agent = (process.env.PANDAMASTER_AGENT_NAME || '').trim();
+  const secret = (process.env.PANDAMASTER_AGENT_PASSWORD || '').trim();
+  const download =
+    (process.env.PANDAMASTER_DOWNLOAD_URL || 'https://pandamaster.vip').trim();
+
+  const patch = { 'apiConfig.provider': 'pandamaster' };
+  if (base) patch['apiConfig.baseUrl'] = base.replace(/\/$/, '');
+  if (agent) patch['apiConfig.agentId'] = agent;
+  if (secret) patch['apiConfig.apiSecret'] = secret;
+  if (download) patch.downloadUrl = download;
+  if (base && agent && secret) {
+    patch['apiConfig.isConnected'] = true;
+    patch.enabled = true;
+  }
+
+  if (Object.keys(patch).length) {
+    await Game.updateOne({ slug: 'panda-master' }, { $set: patch });
   }
 }
 
