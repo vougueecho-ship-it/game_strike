@@ -1558,6 +1558,12 @@ a {
   border: 1px solid rgba(16, 185, 129, 0.35);
 }
 
+.status-pill.urgent {
+  background: rgba(255, 31, 75, 0.16);
+  color: #ff6b8a;
+  border: 1px solid rgba(255, 31, 75, 0.4);
+}
+
 .gateway-chip-grid {
   display: flex;
   flex-wrap: wrap;

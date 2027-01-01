@@ -66,6 +66,8 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
 
   const [tab, setTab] = useState<AdminTab>('analytics');
   const [agentBalances, setAgentBalances] = useState<Record<string, string>>({});
+  /** Last live API probe per game slug (Store Bal / test connection). */
+  const [agentLiveCheck, setAgentLiveCheck] = useState<Record<string, 'ok' | 'fail'>>({});
   const [playerBalLookup, setPlayerBalLookup] = useState<Record<string, string>>({});
   const [dbMode, setDbMode] = useState('Connecting...');
   const [players, setPlayers] = useState<any[]>([]);
@@ -474,9 +476,14 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
         token
       );
       const bal = res.agentBalance ?? '0';
-      if (slug) setAgentBalances((prev) => ({ ...prev, [slug]: String(bal) }));
+      if (slug) {
+        setAgentBalances((prev) => ({ ...prev, [slug]: String(bal) }));
+        setAgentLiveCheck((prev) => ({ ...prev, [slug]: 'ok' }));
+      }
       setGameTestStatus({ ok: true, text: `✅ API Connected! Store Balance: ${bal}` });
     } catch (err: any) {
+      const slug = gameSlugFromDraft(editingGame);
+      if (slug) setAgentLiveCheck((prev) => ({ ...prev, [slug]: 'fail' }));
       setGameTestStatus({ ok: false, text: `⚠️ ${err.message || 'Connection failed'}` });
     } finally {
       setTestingGameApi(false);
@@ -666,8 +673,10 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
       const res = await apiFetch<any>(`/api/admin/games/${slug}/agent-balance`, {}, token);
       const bal = String(res.agentBalance ?? '0');
       setAgentBalances((prev) => ({ ...prev, [slug]: bal }));
+      setAgentLiveCheck((prev) => ({ ...prev, [slug]: 'ok' }));
       setSaveBanner(`${name} Store/Agent Balance: ${bal}`);
     } catch (err: any) {
+      setAgentLiveCheck((prev) => ({ ...prev, [slug]: 'fail' }));
       setSaveBanner(`⚠️ ${name}: ${err.message}`);
     }
   };
@@ -2059,8 +2068,33 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                         <strong style={{ fontSize: '0.98rem', fontFamily: 'var(--font-display)' }}>
                           {g.name}
                         </strong>
-                        <span className={`status-pill ${g.apiConfig?.isConnected ? 'verified' : 'processing'}`}>
-                          {g.apiConfig?.isConnected ? 'API Connected' : 'Manual Mode'}
+                        <span
+                          className={`status-pill ${
+                            !g.apiConfig?.isConnected
+                              ? 'processing'
+                              : agentLiveCheck[g.slug] === 'fail'
+                                ? 'urgent'
+                                : agentLiveCheck[g.slug] === 'ok'
+                                  ? 'verified'
+                                  : 'processing'
+                          }`}
+                          title={
+                            g.apiConfig?.isConnected
+                              ? agentLiveCheck[g.slug] === 'fail'
+                                ? 'Credentials saved but last live API check failed'
+                                : agentLiveCheck[g.slug] === 'ok'
+                                  ? 'Live API check succeeded'
+                                  : 'API enabled — tap Store Bal to verify live connection'
+                              : 'Manual processing mode'
+                          }
+                        >
+                          {!g.apiConfig?.isConnected
+                            ? 'Manual Mode'
+                            : agentLiveCheck[g.slug] === 'fail'
+                              ? 'Live check failed'
+                              : agentLiveCheck[g.slug] === 'ok'
+                                ? 'Live API OK'
+                                : 'API enabled'}
                         </span>
                       </div>
                       <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
