@@ -1,6 +1,11 @@
 import crypto from 'crypto';
 import { ipv4Fetch } from '../lib/ipv4Fetch.js';
 
+function vpsWhitelistHint() {
+  const ip = String(process.env.VPS_PUBLIC_IP || '2.25.218.82').trim();
+  return `Ask Fire Kirin support to whitelist your server IPv4 (${ip}) for outbound HTTPS to firekirin.xyz port 8034. Until then connections will time out (not a wrong password).`;
+}
+
 /**
  * Fire Kirin Game API Service (FK Game API Ver=2026.07.28 / 260828)
  * Protocol: POST /ws/service.ashx?action=<action> (application/x-www-form-urlencoded)
@@ -187,9 +192,7 @@ async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal 
       causeCode === 'UND_ERR_CONNECT_TIMEOUT' ||
       causeCode === 'ETIMEDOUT'
     ) {
-      throw new Error(
-        `${label} connection timed out (${baseUrl}) — PM doc URL is correct; ask vendor to whitelist VPS IP 2.25.218.82 and open port 8034.`
-      );
+      throw new Error(`${label} connection timed out (${baseUrl}). ${vpsWhitelistHint()}`);
     }
     if (causeCode || causeMsg) {
       throw new Error(`${label} network error (${causeCode || causeMsg}) on ${baseUrl}`);
