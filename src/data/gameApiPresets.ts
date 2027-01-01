@@ -122,7 +122,8 @@ export const GAME_API_PRESETS: GameApiPreset[] = [
     idPlaceholder: 'e.g. agent01',
     secretLabel: 'Agent Login Password',
     secretPlaceholder: 'Plain agent password (MD5 on login)',
-    helperText: 'MW Terminal API v1.2.3 — /ws/service.ashx (agentLogin, registerUser, recharge, redeem).',
+    helperText:
+      'MW Terminal API v1.2.3 — POST https://milkywayapp.xyz:8033/ws/service.ashx (port 8033, not 8034). Own agent credentials — not Fire Kirin/Panda. Plain agent password here (MD5 on login). Whitelist VPS IP separately.',
   },
   {
     provider: 'pandamaster',

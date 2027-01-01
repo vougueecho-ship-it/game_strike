@@ -79,14 +79,37 @@ function md5(str) {
   return crypto.createHash('md5').update(String(str)).digest('hex').toLowerCase();
 }
 
-/** Doc examples use 10-digit Unix seconds; some live hosts accept ms — we retry both on 201. */
+/** Doc examples use 10-digit Unix seconds; MW hosts may want ms — we retry both on 201. */
 function nextTimestamp(apiConfig = {}, useMilliseconds = false) {
-  const scope = `${String(apiConfig.baseUrl || apiConfig.provider || 'default')}:${useMilliseconds ? 'ms' : 's'}`;
+  const vendor = detectTerminalVendor(apiConfig);
+  const scope = `${vendor || 'term'}:${String(apiConfig.baseUrl || '').replace(/\/$/, '')}:${useMilliseconds ? 'ms' : 's'}`;
   let ts = useMilliseconds ? Date.now() : Math.floor(Date.now() / 1000);
   const prev = Number(lastTimestampUsed.get(scope) || 0);
   if (ts <= prev) ts = prev + 1;
   lastTimestampUsed.set(scope, ts);
   return ts;
+}
+
+function clearTerminalSessionCache(apiConfig = {}) {
+  try {
+    const { baseUrl, agentName, agentPassword } = resolveFireKirinConfig(apiConfig);
+    sessionCache.delete(`${baseUrl}::${agentName}::${md5(agentPassword)}`);
+  } catch {
+    // ignore
+  }
+}
+
+function isTerminalSessionError(err) {
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    err?.fkCode === 201 &&
+    (msg.includes('session') ||
+      msg.includes('timeout') ||
+      msg.includes('sign') ||
+      msg.includes('time') ||
+      msg.includes('key') ||
+      msg.includes('login'))
+  );
 }
 
 function normalizeTerminalBaseUrl(baseUrl = '', provider = '') {
@@ -98,12 +121,16 @@ function normalizeTerminalBaseUrl(baseUrl = '', provider = '') {
   if (p.includes('orion') && /:88\d{2}$/.test(url) && !url.includes(':8033')) {
     url = url.replace(/:88\d{2}$/, ':8033');
   }
+  if ((p.includes('milky') || url.includes('milkywayapp')) && url.includes(':8034')) {
+    url = url.replace(':8034', ':8033');
+  }
   return url;
 }
 
 export function sanitizeFireKirinAccount(rawAccount, apiConfig = {}) {
   const vendor = detectTerminalVendor(apiConfig);
-  const padPrefix = vendor === 'pandamaster' ? 'pm' : vendor === 'firekirin' ? 'fk' : 'gs';
+  const padPrefix =
+    vendor === 'pandamaster' ? 'pm' : vendor === 'firekirin' ? 'fk' : vendor === 'milkyway' ? 'mw' : 'gs';
   let clean = String(rawAccount || '').replace(/[^a-zA-Z0-9_]/g, '');
   if (clean.length < 6) {
     clean = `${padPrefix}_${clean}`.padEnd(6, '0');
@@ -203,7 +230,11 @@ async function sendFireKirinRaw(baseUrl, action, params = {}, label = 'Terminal 
     const status = Number(err.httpStatus || 0);
     const isPanda =
       vendor === 'pandamaster' || String(baseUrl).toLowerCase().includes('pandamaster');
-    if (isPanda && (status === 502 || status === 504 || status === 0)) {
+    const isMilky =
+      vendor === 'milkyway' || String(baseUrl).toLowerCase().includes('milkywayapp');
+    const tryQueryRetry =
+      (isPanda || isMilky) && (status === 502 || status === 504 || status === 0);
+    if (tryQueryRetry) {
       try {
         return await sendFireKirinRawOnce(urlQuery, body, label);
       } catch (retryErr) {
@@ -232,34 +263,57 @@ export async function fireKirinAgentLogin(apiConfig = {}, forceRefresh = false) 
   const cached = sessionCache.get(cacheKey);
   const shortCache = 45 * 1000;
   if (!forceRefresh && cached && Date.now() - cached.loggedInAt < shortCache) {
-    return { ...cached, baseUrl, agentName, label };
+    return { ...cached, baseUrl, agentName, label, vendor };
   }
 
-  const useMs = Boolean(apiConfig._terminalTimeMs);
-  const time = nextTimestamp(apiConfig, useMs);
-  const data = await sendFireKirinRaw(
-    baseUrl,
-    'agentLogin',
-    {
-      agentName,
-      agentPasswd: md5(agentPassword),
-      time,
-    },
-    label,
-    vendor
-  );
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const cfg = {
+        ...apiConfig,
+        baseUrl,
+        _terminalTimeMs: attempt === 1,
+      };
+      const useMs = Boolean(cfg._terminalTimeMs);
+      const time = nextTimestamp(cfg, useMs);
+      const data = await sendFireKirinRaw(
+        baseUrl,
+        'agentLogin',
+        {
+          agentName,
+          agentPasswd: md5(agentPassword),
+          time,
+        },
+        label,
+        vendor
+      );
 
-  if (!data.agentKey) {
-    throw new Error(`${label} agentLogin did not return agentKey.`);
+      if (!data.agentKey) {
+        throw new Error(`${label} agentLogin did not return agentKey.`);
+      }
+
+      const session = {
+        agentKey: String(data.agentKey),
+        balance: String(data.Balance ?? data.balance ?? '0'),
+        loggedInAt: Date.now(),
+      };
+      sessionCache.set(cacheKey, session);
+      return { ...session, baseUrl, agentName, label, vendor };
+    } catch (err) {
+      lastErr = err;
+      sessionCache.delete(cacheKey);
+      if (attempt < 2 && isTerminalSessionError(err)) continue;
+      const hint =
+        vendor === 'milkyway' && isTerminalSessionError(err)
+          ? ' Use your Milky Way store agent password (plain text), close other MW agent logins, and whitelist VPS IP on port 8033.'
+          : '';
+      if (hint && !String(err.message || '').includes('Milky Way store')) {
+        throw new Error(`${err.message}${hint}`);
+      }
+      throw err;
+    }
   }
-
-  const session = {
-    agentKey: String(data.agentKey),
-    balance: String(data.Balance ?? data.balance ?? '0'),
-    loggedInAt: Date.now(),
-  };
-  sessionCache.set(cacheKey, session);
-  return { ...session, baseUrl, agentName, label, vendor };
+  throw lastErr;
 }
 
 async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 0) {
@@ -267,7 +321,7 @@ async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 
     ...apiConfig,
     _terminalTimeMs: retry === 1,
   };
-  const session = await fireKirinAgentLogin(cfg, retry > 0);
+  const session = await fireKirinAgentLogin(cfg, true);
   const label = session.label || resolveTerminalPreset(apiConfig).label;
   const time = nextTimestamp(cfg, Boolean(cfg._terminalTimeMs));
   const sign = md5(
@@ -296,10 +350,10 @@ async function callFireKirinSigned(action, params = {}, apiConfig = {}, retry = 
         msg.includes('sign') ||
         msg.includes('key') ||
         msg.includes('login') ||
-        msg.includes('session'))
+        msg.includes('session') ||
+        msg.includes('timeout'))
     ) {
-      const { baseUrl, agentName, agentPassword } = resolveFireKirinConfig(apiConfig);
-      sessionCache.delete(`${baseUrl}::${agentName}::${md5(agentPassword)}`);
+      clearTerminalSessionCache(apiConfig);
       return callFireKirinSigned(action, params, apiConfig, retry + 1);
     }
     throw err;
@@ -344,6 +398,7 @@ export async function fireKirinGetPlayerBalance(userIdOrAccount, apiConfig = {})
 }
 
 export async function fireKirinGetAgentBalance(apiConfig = {}) {
+  clearTerminalSessionCache(apiConfig);
   const session = await fireKirinAgentLogin(apiConfig, true);
   return { agentBalance: session.balance };
 }

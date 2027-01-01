@@ -51,6 +51,20 @@ type AdminTab = 'analytics' | 'accounts' | 'inbox' | 'tickets' | 'games' | 'gate
 
 const ADMIN_TOKEN_KEY = 'gamestrike_admin_token_v1';
 
+function terminalVendorTag(provider: string, authMode: string) {
+  const p = String(provider || '').toLowerCase();
+  if (p === 'firekirin') return 'FK';
+  if (p === 'pandamaster') return 'PM';
+  if (p === 'milkyway') return 'MW';
+  if (p === 'orionstars') return 'OS';
+  if (authMode === 'agent-jwt') return 'JWT';
+  if (authMode === 'yolo') return 'YOLO';
+  if (authMode === 'fastapi') return 'FAST';
+  if (authMode === 'firekirin') return 'TERM';
+  if (authMode === 'external-md5') return 'MD5';
+  return authMode.toUpperCase();
+}
+
 export const AdminSuite: React.FC<AdminSuiteProps> = ({
   darkMode,
   onToggleTheme,
@@ -2023,7 +2037,7 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                     />
                     <span>+ {preset.name}</span>
                     <span className="mono" style={{ fontSize: '0.68rem', opacity: 0.7 }}>
-                      ({preset.authMode === 'agent-jwt' ? 'JWT' : preset.authMode === 'firekirin' ? 'FK' : preset.authMode === 'yolo' ? 'YOLO' : preset.authMode === 'fastapi' ? 'FAST' : 'MD5'})
+                      ({terminalVendorTag(preset.provider, preset.authMode)})
                     </span>
                   </button>
                 ))}
@@ -2098,7 +2112,8 @@ export const AdminSuite: React.FC<AdminSuiteProps> = ({
                         </span>
                       </div>
                       <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                        {g.category || 'Gaming Platform'} • Min ${g.minDeposit || 5} • {meta.authMode.toUpperCase()}
+                        {g.category || 'Gaming Platform'} • Min ${g.minDeposit || 5} •{' '}
+                        {terminalVendorTag(g.apiConfig?.provider, meta.authMode)}
                       </div>
                     </div>
                   </div>

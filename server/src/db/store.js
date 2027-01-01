@@ -85,6 +85,33 @@ const SEED_GAMES = [
     },
   },
   {
+    slug: 'milky-way',
+    name: 'Milky Way',
+    tag: 'Official API',
+    category: 'Hot',
+    platforms: ['iOS', 'Android', 'Web'],
+    minDeposit: 5,
+    playersOnline: 0,
+    accentFrom: '#4C1D95',
+    accentTo: '#A78BFA',
+    initials: 'MW',
+    imageUrl: '/games/milky-way-poster.svg',
+    downloadUrl: process.env.MILKYWAY_DOWNLOAD_URL || 'https://milkywayapp.xyz',
+    enabled: true,
+    apiConfig: {
+      provider: 'milkyway',
+      baseUrl: process.env.MILKYWAY_BASE_URL || 'https://milkywayapp.xyz:8033',
+      apiKey: '',
+      apiSecret: '',
+      agentId: process.env.MILKYWAY_AGENT_NAME || '',
+      isConnected: Boolean(
+        (process.env.MILKYWAY_BASE_URL || 'https://milkywayapp.xyz:8033') &&
+          process.env.MILKYWAY_AGENT_NAME &&
+          process.env.MILKYWAY_AGENT_PASSWORD
+      ),
+    },
+  },
+  {
     slug: 'panda-master',
     name: 'Panda Master',
     tag: 'Official API',
@@ -637,6 +664,7 @@ async function seedInitialData() {
     await ensureVegasSweepGameConfig();
     await ensureFireKirinGameConfig();
     await ensurePandaMasterGameConfig();
+    await ensureMilkyWayGameConfig();
     return;
   }
   throw new Error('MongoDB is required. Local JSON storage is disabled.');
@@ -728,6 +756,35 @@ async function ensurePandaMasterGameConfig() {
 
   if (Object.keys(patch).length) {
     await Game.updateOne({ slug: 'panda-master' }, { $set: patch });
+  }
+}
+
+/** Upsert Milky Way (MW Terminal API v1.2.3) — port :8033, separate from FK/PM. */
+async function ensureMilkyWayGameConfig() {
+  if (!useMongo) return;
+
+  const seed = SEED_GAMES.find((g) => g.slug === 'milky-way');
+  if (!seed) return;
+
+  await Game.updateOne({ slug: 'milky-way' }, { $setOnInsert: seed }, { upsert: true });
+
+  const base = (process.env.MILKYWAY_BASE_URL || 'https://milkywayapp.xyz:8033').trim();
+  const agent = (process.env.MILKYWAY_AGENT_NAME || '').trim();
+  const secret = (process.env.MILKYWAY_AGENT_PASSWORD || '').trim();
+  const download = (process.env.MILKYWAY_DOWNLOAD_URL || 'https://milkywayapp.xyz').trim();
+
+  const patch = { 'apiConfig.provider': 'milkyway' };
+  if (base) patch['apiConfig.baseUrl'] = base.replace(/\/$/, '');
+  if (agent) patch['apiConfig.agentId'] = agent;
+  if (secret) patch['apiConfig.apiSecret'] = secret;
+  if (download) patch.downloadUrl = download;
+  if (base && agent && secret) {
+    patch['apiConfig.isConnected'] = true;
+    patch.enabled = true;
+  }
+
+  if (Object.keys(patch).length) {
+    await Game.updateOne({ slug: 'milky-way' }, { $set: patch });
   }
 }
 

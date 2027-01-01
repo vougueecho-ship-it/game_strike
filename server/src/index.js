@@ -2709,6 +2709,12 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
       String(body.name || '')
         .toLowerCase()
         .includes('panda master');
+    const isMilkyWay =
+      slug === 'milky-way' ||
+      String(body.apiConfig?.provider || '').toLowerCase() === 'milkyway' ||
+      String(body.name || '')
+        .toLowerCase()
+        .includes('milky way');
     if (body.apiConfig) {
       body.apiConfig = await preserveMaskedGameApiSecrets(slug, body.apiConfig);
       const grProvider = String(body.apiConfig.provider || '').toLowerCase();
@@ -2717,6 +2723,28 @@ app.put('/api/admin/games/:slug', requireAdmin, async (req, res) => {
         if (body.apiConfig.agentId) {
           body.apiConfig.agentId = String(body.apiConfig.agentId).toLowerCase().trim();
         }
+      }
+    }
+    if (isMilkyWay) {
+      body.apiConfig = { ...(body.apiConfig || {}), provider: 'milkyway' };
+      const secret =
+        body.apiConfig.apiSecret ||
+        body.apiConfig.apiKey ||
+        process.env.MILKYWAY_AGENT_PASSWORD ||
+        '';
+      if (secret && secret !== SECRET_MASK) body.apiConfig.apiSecret = secret;
+      const agent = body.apiConfig.agentId || process.env.MILKYWAY_AGENT_NAME || '';
+      let base =
+        body.apiConfig.baseUrl ||
+        process.env.MILKYWAY_BASE_URL ||
+        'https://milkywayapp.xyz:8033';
+      base = String(base).replace(/\/$/, '').replace('milkywayapp.xyz:8034', 'milkywayapp.xyz:8033');
+      body.apiConfig.agentId = String(agent).trim();
+      body.apiConfig.baseUrl = base;
+      if (body.apiConfig.isConnected !== false) {
+        body.apiConfig.isConnected = Boolean(
+          body.apiConfig.baseUrl && body.apiConfig.agentId && secret
+        );
       }
     }
     if (isPandaMaster) {
@@ -2899,6 +2927,16 @@ app.post('/api/admin/games/test-connection', requireAdmin, async (req, res) => {
         extra.protocol = 'Panda Master PM Game API v1.0';
       } catch {
         extra.protocol = 'Panda Master PM Game API v1.0';
+      }
+    }
+    if (slug === 'milky-way' || terminalProvider === 'milkyway') {
+      try {
+        const { fireKirinGetGameList } = await import('./services/fireKirinService.js');
+        const gl = await fireKirinGetGameList(apiConfig);
+        extra.terminalGameCount = gl.count;
+        extra.protocol = 'Milky Way MW Terminal API v1.2.3';
+      } catch {
+        extra.protocol = 'Milky Way MW Terminal API v1.2.3';
       }
     }
     res.json({ ok: true, game: name || slug, ...data, ...extra });
